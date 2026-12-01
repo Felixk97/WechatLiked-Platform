@@ -44,7 +44,7 @@ if tf['version'].startswith('4.'):
         actual='sha512-'+base64.b64encode(hashlib.sha512(tar.read_bytes()).digest()).decode()
         if actual!=ort['integrity']:raise RuntimeError('Locked ONNX tarball integrity mismatch')
         with tarfile.open(tar,'r:gz') as archive:
-            files={m.name.rsplit('/',1)[1]:m for m in archive.getmembers() if m.isfile() and re.fullmatch(r'package/dist/ort-wasm-[A-Za-z0-9._-]+\\\\.(mjs|wasm)',m.name)}
+            files={m.name.rsplit('/',1)[1]:m for m in archive.getmembers() if m.isfile() and re.fullmatch(r'package/dist/ort-wasm-[A-Za-z0-9._-]+[.](mjs|wasm)',m.name)}
             if not all(f in files for f in required):raise RuntimeError('Locked ONNX distribution lacks asyncify companions: '+str(sorted(files)))
             dest.mkdir(parents=True,exist_ok=True)
             for name,member in files.items():
