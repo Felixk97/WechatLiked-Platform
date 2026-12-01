@@ -17,9 +17,15 @@ with tempfile.TemporaryDirectory(prefix='lc-supabase-') as d:
     try:
         print('Supabase CLI version: '+command(['supabase','--version'],root).strip(),flush=True)
         command(['supabase','init'],root)
-        p=root/'supabase/config.toml';s=p.read_text()
+        p=root/'supabase/config.toml'
+        if not p.is_file() and (root/'supabase/config.jsonc').is_file():
+            command(['supabase','config','convert','--help'],root)
+            command(['supabase','config','convert','--to','toml'],root)
+        if not p.is_file():raise RuntimeError('Local config conversion failed')
+        s=p.read_text()
         s,n=re.subn(r'(?m)^project_id\s*=\s*"[^"]*"',f'project_id = "{project}"',s)
-        if n!=1:raise RuntimeError('Unexpected local config')
+        if n==0:s=f'project_id = "{project}"\n'+s
+        elif n!=1:raise RuntimeError('Unexpected local config')
         def enable(section,key,value):
             global s
             pattern=r'(?ms)(^\['+re.escape(section)+r'\]\s*\n)(.*?)(?=^\[|\Z)'
@@ -31,9 +37,15 @@ with tempfile.TemporaryDirectory(prefix='lc-supabase-') as d:
             if not n:body+=key+' = '+value+'\n'
             s=s[:m.start(2)]+body+s[m.end(2):]
         enable('auth.mfa.totp','enroll_enabled','true');enable('auth.mfa.totp','verify_enabled','true')
+        import tomllib
+        parsed=tomllib.loads(s)
+        if parsed.get('project_id')!=project or parsed.get('remotes'):raise RuntimeError('Unexpected test project config')
+        if not parsed['auth']['mfa']['totp']['enroll_enabled'] or not parsed['auth']['mfa']['totp']['verify_enabled']:raise RuntimeError('TOTP config not enabled')
         p.write_text(s)
+        env['SUPABASE_PROJECT_ID']=project
         if (root/'supabase/.temp/project-ref').exists():raise RuntimeError('Refusing linked project')
         print('Starting disposable Supabase services (no hosted connection)',flush=True)
+        command(['supabase','start','--help'],root)
         command(['supabase','start'],root,1500)
         status=command(['supabase','status','-o','json'],root,120)
         # Never publish CLI status; it contains local test keys.
@@ -49,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix='lc-supabase-') as d:
         scripts=sorted((source/'supabase').glob('*.sql'))
         if [p.name[:3] for p in scripts]!=[f'{i:03}' for i in range(1,19)]:raise RuntimeError('Unexpected migration sequence')
         for f in scripts:
+            print('Testing '+f.name,flush=True)
             sql(f.read_text());print('PASS: '+f.name,flush=True)
         if sql("select lifecare_private.tally_rel_activate((select version from lifecare_private.tally_snapshot where singleton));")!='t':raise RuntimeError('Local relational activation failed')
         sql("notify pgrst, 'reload schema';")

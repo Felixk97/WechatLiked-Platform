@@ -37,7 +37,7 @@ jobs:
           python-version: '3.12'
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: '3.4.0'
       - name: Check integration test syntax
         run: |
           node --check ci/v67-local-supabase.mjs
