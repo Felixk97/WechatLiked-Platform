@@ -55,6 +55,49 @@ def metadata(repo):
     licenses.update(t.split(':',1)[1].lower() for t in d.get('tags',[]) if isinstance(t,str) and t.startswith('license:'))
     paths=[x.get('rfilename','') for x in d.get('siblings',[]) if isinstance(x,dict)]
     return {'revision':sha,'declaredLicenses':sorted(licenses),'weights':[p for p in paths if p.endswith('.onnx') and re.fullmatch(r'[A-Za-z0-9_./-]+',p) and '..' not in p.split('/')]}
+# Missing metadata is not equivalent to missing permission. Use narrow,
+# revision-specific evidence for synthetic evaluation only; fail closed on
+# changed revisions or missing publisher evidence. No commercial approval.
+REVIEWED_REVISIONS={
+    'Xenova/swin2SR-classical-sr-x4-64':'c60eac19ef391153929330791f241a7c861b3214',
+    'opencv/deblurring_nafnet':'f1f255116cdb628a311d2b5749871189a4639d84',
+}
+def read_public_text(url):
+    req=urllib.request.Request(url,headers={'User-Agent':'LifeCare-synthetic-verification/1.0'})
+    with urllib.request.urlopen(req,timeout=30) as resp:
+        raw=resp.read(262145)
+    if len(raw)>262144:raise RuntimeError('Unexpected licence evidence size')
+    return raw.decode('utf-8')
+def reviewed_license_evidence(repo,meta):
+    rev=meta['revision']
+    if REVIEWED_REVISIONS.get(repo)!=rev:raise RuntimeError('Unreviewed model revision')
+    card_url='https://huggingface.co/'+repo+'/resolve/'+rev+'/README.md'
+    card=read_public_text(card_url)
+    import hashlib
+    evidence={'modelRevision':rev,'card':card_url,'cardSha256':hashlib.sha256(card.encode()).hexdigest(),'scope':'Synthetic evaluation only; commercial approval remains outstanding.'}
+    if repo=='Xenova/swin2SR-classical-sr-x4-64':
+        upstream='caidas/swin2SR-classical-sr-x4-64'
+        if 'https://huggingface.co/'+upstream not in card or 'onnx' not in card.lower():
+            raise RuntimeError('Model card no longer confirms ONNX conversion provenance')
+        upstream_meta=metadata(upstream)
+        if upstream_meta['declaredLicenses']!=['apache-2.0']:
+            raise RuntimeError('Upstream Apache-2.0 licence not confirmed')
+        evidence.update({'license':'apache-2.0','basis':'Publisher identifies an ONNX conversion of explicitly licensed base model','upstream':'https://huggingface.co/'+upstream+'/tree/'+upstream_meta['revision'],'upstreamRevision':upstream_meta['revision']})
+    elif repo=='opencv/deblurring_nafnet':
+        if not re.search(r'All files in this directory are licensed under\s+\[?MIT License',card,re.I):
+            raise RuntimeError('OpenCV model card MIT statement missing')
+        license_url='https://huggingface.co/'+repo+'/resolve/'+rev+'/LICENSE'
+        license_text=read_public_text(license_url)
+        normalized=license_text.lower()
+        if 'permission is hereby granted, free of charge' in normalized and 'mit license' in normalized:
+            file_license='mit'
+        elif 'apache license' in normalized and 'version 2.0' in normalized:
+            file_license='apache-2.0'
+        else:raise RuntimeError('Unrecognized explicit licence file')
+        evidence.update({'license':'mit','basis':'OpenCV model card explicitly covers all files; repository licence file also inspected','licenseFile':license_url,'licenseFileSha256':hashlib.sha256(license_text.encode()).hexdigest(),'fileLicense':file_license,'notice':'If card and file differ, retain both notices and resolve scope before commercial deployment.'})
+    else:raise RuntimeError('No reviewed evidence')
+    return evidence
+
 def clean_log(s):
     return re.sub(r'(https?://[^\s?]+)\?[^\s"\x27]+',r'\1?[redacted]',s)
 def models():
@@ -82,8 +125,16 @@ def models():
             except Exception as e:
                 row['metadata']='BLOCKED';row['reason']=type(e).__name__;save();print(mode+': model metadata blocked',flush=True);continue
             licenses=set(meta['declaredLicenses'])
+            if not licenses:
+                try:
+                    evidence=reviewed_license_evidence(repo,meta)
+                    row['licenseEvidence']=evidence
+                    licenses={evidence['license']}
+                    print(mode+': revision-specific publisher evidence checked for synthetic testing',flush=True)
+                except Exception as e:
+                    row['licenseEvidenceError']=str(e)[:240]
             if not licenses or not licenses.issubset(PERMISSIVE):
-                row['inference']='BLOCKED';row['reason']='Explicit permissive model repository license not confirmed; no weights downloaded';save();print(mode+': license review required',flush=True);continue
+                row['inference']='BLOCKED';row['reason']='Explicit permissive licence or reviewed publisher evidence not confirmed; no weights downloaded';save();print(mode+': license review required',flush=True);continue
             if mode=='deblur': candidates=[p for p in meta['weights'] if p=='deblurring_nafnet_2025may.onnx']
             elif mode=='sam':candidates=[p for p in meta['weights'] if p.endswith('_quantized.onnx')]
             else:candidates=[p for p in meta['weights'] if p=='onnx/model.onnx']
