@@ -13,7 +13,7 @@ def record(name,fn):
     try:row={'status':'PASS','details':fn()}
     except Exception as e:
         import traceback
-        row={'status':'FAIL','error':safe(str(e))[:2000],'trace':safe(traceback.format_exc())[-3000:]}
+        row={'status':'FAIL','error':safe(str(e))[-5000],'trace':safe(traceback.format_exc())[-6000:]}
     row['seconds']=round(time.monotonic()-start,2)
     report['checks'][name]=row;save();print(name+': '+row['status'],flush=True)
 def task(args,timeout=240,env=None):

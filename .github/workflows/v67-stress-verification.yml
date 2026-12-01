@@ -2,7 +2,7 @@ name: LifeCare V67 stress and security verification
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/v67-stress-verification.yml', 'ci/v67-stress-verification.py', 'ci/v67-stress-browser.py']
+    paths: ['.github/workflows/v67-stress-verification.yml', 'ci/v67-stress-verification.py', 'ci/v67-stress-browser.py', 'ci/v67-security-candidate.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   stress:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: v67-source
@@ -30,29 +30,47 @@ jobs:
         with:
           python-version: '3.12'
       - name: Apply previously verified source corrections
-        run: python ../ci/v67-first-run-fixes.py
+        run: |
+          python ../ci/v67-first-run-fixes.py
+          python ../ci/v67-extended-verification.py prepare
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: v67-source/package-lock.json
-      - name: Install dependencies and build
+      - name: Prepare candidate dependency versions and exact lockfile
+        run: python ../ci/v67-security-candidate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unapproved-security-candidate-source
+          path: lifecare-v67-security-candidate.zip
+          if-no-files-found: error
+      - name: Install test tools and candidate dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
           python -m pip install -r offline/requirements-tested.txt playwright pip-audit
           npm ci --no-audit --no-fund
-          python audit/ci_transformers_distribution.py
-          npm run build
       - run: python -m playwright install --with-deps chromium webkit
+      - name: Baseline regression and isolated database restore
+        id: baseline
+        run: python audit/complete_verification.py --database
+      - name: Real inference for all seven models
+        if: steps.baseline.outcome == 'success'
+        run: python audit/extended_model_verification.py models
       - name: Run consolidated stress and security checks
+        if: always() && steps.baseline.outcome == 'success'
         run: python ../ci/v67-stress-verification.py
-      - name: Print stress verification report
+      - name: Print reports
         if: always()
-        run: if [ -f stress-verification-report.json ]; then cat stress-verification-report.json; fi
+        run: |
+          for f in verification-report.json extended-model-report.json stress-verification-report.json; do
+            if [ -f "$f" ]; then cat "$f"; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: stress-verification-report
-          path: v67-source/stress-verification-report.json
+          name: security-candidate-verification-reports
+          path: |
+            v67-source/verification-report.json
+            v67-source/extended-model-report.json
+            v67-source/stress-verification-report.json
           if-no-files-found: warn

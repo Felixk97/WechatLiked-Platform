@@ -1,5 +1,5 @@
 """Browser stress fixture helpers. Actual public MODNet; synthetic artwork only."""
-import io, json, math, pathlib, subprocess, sys, tempfile, time, urllib.request
+import base64, io, json, math, pathlib, subprocess, sys, tempfile, time, urllib.request
 import pymupdf as fitz
 from playwright.sync_api import sync_playwright,expect
 BASE='http://127.0.0.1:8766'
@@ -77,7 +77,8 @@ def big_ai():
 def documents():
     import openpyxl
     from docx import Document
-    src=ROOT/'public/_synthetic-stress.pdf'
+    # Fixture stays outside the publicly served tree; use the same in-memory bytes as a local file picker.
+    fixture=tempfile.TemporaryDirectory();src=pathlib.Path(fixture.name)/'synthetic-stress.pdf'
     with fitz.open() as d:
         for i in range(100):
             page=d.new_page(width=842 if i%2 else 595,height=595 if i%2 else 842)
@@ -89,14 +90,14 @@ def documents():
         with sync_playwright() as p:
             b=p.chromium.launch(headless=True);page=b.new_page();page.goto(BASE+'/studio/index.html?tool=pdf')
             page.add_script_tag(url=BASE+'/studio/vendor/zip.js')
-            result=page.evaluate("""async()=>{
+            result=page.evaluate("""async(encoded)=>{
                 const pdf=await import('/studio/vendor/pdf.mjs');pdf.GlobalWorkerOptions.workerSrc='/studio/vendor/pdf.worker.mjs';
                 const {wordFromPDF}=await import('/studio/advanced-pdf.mjs');
-                const data=new Uint8Array(await (await fetch('/_synthetic-stress.pdf')).arrayBuffer());
+                const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
                 const bytes=await wordFromPDF(pdf,data,window.JSZip,()=>true,()=>{},{columns:true,columnSplit:50});
                 let malformed=false;try{await wordFromPDF(pdf,new Uint8Array([1,2,3,4]),window.JSZip,()=>true,()=>{});}catch{malformed=true;}
                 return {bytes:Array.from(bytes),malformed};
-            }""")
+            }""",base64.b64encode(src.read_bytes()).decode("ascii"))
             b.close()
         assert result['malformed'],'Malformed PDF was accepted'
         doc=Document(io.BytesIO(bytes(result['bytes'])))
@@ -118,7 +119,7 @@ const bytes=await nativeMultiMatrixWorkbook(rows,0,1,[2,3],JSZip);fs.writeFileSy
             assert w['Pivot'].cell(w['Pivot'].max_row,w['Pivot'].max_column-1).value==50005000
             assert w['Pivot'].cell(w['Pivot'].max_row,w['Pivot'].max_column).value==10000
         print(json.dumps({'pdfPages':100,'wordSections':100,'malformedPDFRejected':True,'pivotRecords':10000,'pivotMeasures':2,'formulaSum':50005000,'scope':'Text and structure validation, not pixel-perfect editable fidelity or Excel refresh.'}))
-    finally:src.unlink(missing_ok=True)
+    finally:fixture.cleanup()
 def keyboard():
     observations=[]
     with sync_playwright() as p:
