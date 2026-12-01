@@ -1,0 +1,84 @@
+name: LifeCare V67 consolidated release candidate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v67-release-candidate.yml','ci/v67-release-candidate.py','ci/v67-exceljs-browser.mjs','ci/v67-exceljs-browser-test.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lifecare-release-candidate
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: v67-source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unapproved-security-candidate-source
+          run-id: 46627486313
+          github-token: ${{ github.token }}
+          path: verified-candidate
+      - name: Verify exact source baseline
+        working-directory: .
+        run: |
+          echo 'd2b309372987fc30b080e3e13a1d8ad494b82b169ed0925999a46ca4794f8afa  verified-candidate/lifecare-v67-security-candidate.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q verified-candidate/lifecare-v67-security-candidate.zip -d v67-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Consolidate source and lock browser bundler
+        run: python ../ci/v67-release-candidate.py
+      - name: Install exact dependencies and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          python -m pip install -r offline/requirements-tested.txt playwright pip-audit
+          npm ci --no-audit --no-fund
+          python -m playwright install --with-deps chromium webkit
+      - name: Core verification and database restore
+        id: baseline
+        run: python audit/complete_verification.py --database
+      - name: Independent workbook round trip in both browsers
+        if: always() && steps.baseline.outcome == 'success'
+        run: python audit/exceljs_browser_test.py
+      - name: Actual AI inference
+        if: always() && steps.baseline.outcome == 'success'
+        run: python audit/extended_model_verification.py models
+      - name: Stress and security audits
+        if: always() && steps.baseline.outcome == 'success'
+        run: python audit/v67-stress-verification.py
+      - name: Print verification reports
+        if: always()
+        run: |
+          for f in verification-report.json extended-model-report.json stress-verification-report.json build-reports/exceljs-browser-tests.json; do
+            if [ -f "$f" ]; then cat "$f"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consolidated-candidate-reports
+          path: |
+            v67-source/verification-report.json
+            v67-source/extended-model-report.json
+            v67-source/stress-verification-report.json
+            v67-source/build-reports/*.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: verified-consolidated-source
+          path: lifecare-v67-consolidated-candidate.zip
+          if-no-files-found: error

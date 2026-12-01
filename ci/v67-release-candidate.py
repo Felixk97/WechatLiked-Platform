@@ -1,0 +1,32 @@
+"""Consolidate source from exact previously verified archive; candidate, not deployed."""
+import pathlib,json,shutil,subprocess,sys
+root=pathlib.Path.cwd()
+ci=pathlib.Path(__file__).resolve().parent
+p=root/'package.json'
+d=json.loads(p.read_text())
+assert d['dependencies']['exceljs']=='4.4.0' and d['overrides']['exceljs']['uuid']=='11.1.1'
+d.setdefault('devDependencies',{})['browserify']='17.0.1'
+p.write_text(json.dumps(d,indent=2)+'\n')
+vendor=root/'scripts/vendor.mjs';s=vendor.read_text()
+old="'exceljs/dist/exceljs.min.js':'exceljs.js',"
+assert s.count(old)==1
+s=s.replace(old,'',1)
+marker="await mkdir('public/sample-tally/vendor',{recursive:true});"
+assert s.count(marker)==1
+s=s.replace(marker,"await import('./exceljs-browser.mjs');\n"+marker,1)
+vendor.write_text(s)
+shutil.copyfile(ci/'v67-exceljs-browser.mjs',root/'scripts/exceljs-browser.mjs')
+shutil.copyfile(ci/'v67-exceljs-browser-test.py',root/'audit/exceljs_browser_test.py')
+# Include the completed verification scripts in the consolidated archive.
+for name in ['v67-stress-verification.py','v67-stress-browser.py','v67-local-supabase.py','v67-local-supabase.mjs','v67-migration-rehearsal.py']:
+    shutil.copyfile(ci/name,root/'audit'/name)
+# Existing build skip remains until deployment is explicitly approved.
+assert 'ignore = "exit 0"' in (root/'netlify.toml').read_text()
+(root/'RELEASE_CANDIDATE.md').write_text(
+    '# LifeCare V67 consolidated release candidate\n\n'
+    'Baseline: GitHub security/stress run 46627486313; local Supabase integration run 46634558946; populated migration rehearsal 46636275306.\n\n'
+    'ExcelJS 4.4.0 browser bundle rebuilt from its bare source entry for modern browsers using Browserify 17.0.1, locked UUID 11.1.1 and an actual input inventory. No prebuilt ExcelJS dist file is published.\n\n'
+    'Candidate requires successful build, full regressions, independent XLSX round trips, npm and Python audit and all relevant integration tests. Not production approved. The hosted schema is installed with legacy V46 still active. Relational cutover requires independent backup, maintenance coordination, updated application configuration and explicit authorization. Netlify build skip remains enabled. No credentials or participant records included.\n')
+subprocess.run(['npm','install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],check=True,timeout=600)
+# Preserve the exact source lock for reproduction, excluding generated dependencies and outputs.
+shutil.make_archive(str(root.parent/'lifecare-v67-consolidated-candidate'),'zip',root)
