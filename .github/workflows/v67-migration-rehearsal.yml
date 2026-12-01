@@ -1,0 +1,42 @@
+name: LifeCare V67 populated migration rehearsal
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v67-migration-rehearsal.yml', 'ci/v67-migration-rehearsal.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unapproved-security-candidate-source
+          run-id: 46627486313
+          github-token: ${{ github.token }}
+          path: verified-candidate
+      - name: Verify and extract tested source
+        run: |
+          echo 'd2b309372987fc30b080e3e13a1d8ad494b82b169ed0925999a46ca4794f8afa  verified-candidate/lifecare-v67-security-candidate.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q verified-candidate/lifecare-v67-security-candidate.zip -d v67-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rehearse migration with populated legacy data
+        run: python ci/v67-migration-rehearsal.py v67-source migration-rehearsal-report.json
+      - name: Show report
+        if: always()
+        run: if [ -f migration-rehearsal-report.json ]; then cat migration-rehearsal-report.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: migration-rehearsal-report
+          path: migration-rehearsal-report.json
+          if-no-files-found: warn
