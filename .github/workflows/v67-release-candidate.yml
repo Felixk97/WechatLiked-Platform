@@ -48,6 +48,8 @@ jobs:
           python -m pip install -r offline/requirements-tested.txt playwright pip-audit
           npm ci --no-audit --no-fund
           python -m playwright install --with-deps chromium webkit
+      - name: Preflight rebuilt ExcelJS source bundle
+        run: node scripts/exceljs-browser.mjs
       - name: Core verification and database restore
         id: baseline
         run: python audit/complete_verification.py --database
