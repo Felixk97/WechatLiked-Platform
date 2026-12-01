@@ -2,7 +2,7 @@ name: LifeCare V67 archive verification
 on:
   push:
     branches: [main]
-    paths: ['lifecare-v67-source.zip', '.github/workflows/v67-archive-verification.yml']
+    paths: ['lifecare-v67-source.zip', '.github/workflows/v67-archive-verification.yml', 'ci/v67-first-run-fixes.py']
   workflow_dispatch:
 permissions:
   contents: read
