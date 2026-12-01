@@ -1,0 +1,4 @@
+[build]
+  ignore = "exit 0"
+  publish = "public"
+  functions = "netlify/functions"
