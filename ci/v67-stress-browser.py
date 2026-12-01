@@ -45,13 +45,22 @@ def resume():
         ctx.close();browser.close()
     portrait_revision()
     print(json.dumps({'checkpoint':initial,'resume':result,'scope':'Actual public MODNet bytes; injected network interruption, actual CacheStorage across reload and HTTP 206.'}))
+def wait_enabled(page,selector,seconds):
+    until=time.monotonic()+seconds
+    while time.monotonic()<until:
+        status=page.locator('#status').inner_text()
+        if status.startswith(('Model unavailable','Processing failed','AI tools are disabled','Cannot verify administrator')):
+            raise RuntimeError(status)
+        if page.locator(selector).is_enabled():return
+        page.wait_for_timeout(500)
+    raise TimeoutError(selector+': '+page.locator('#status').inner_text())
 def big_ai():
     portrait_revision()
     results=[]
     with tempfile.TemporaryDirectory() as d,sync_playwright() as p:
         root=pathlib.Path(d);browser=p.chromium.launch(headless=True)
         ctx=browser.new_context(accept_downloads=True,viewport={'width':390,'height':844});page=ctx.new_page();page.goto(BASE+'/image-local/index.html');page.locator('#studio-mode').select_option('portrait')
-        expect(page.locator('#prepare')).to_be_enabled(timeout=30000);start=time.monotonic();page.locator('#prepare').click();expect(page.locator('#file')).to_be_enabled(timeout=240000);prep=round(time.monotonic()-start,3)
+        expect(page.locator('#prepare')).to_be_enabled(timeout=30000);start=time.monotonic();page.locator('#prepare').click();wait_enabled(page,'#file',240);prep=round(time.monotonic()-start,3)
         page.locator('#quality').select_option('high')
         cdp=ctx.new_cdp_session(page)
         for i,(w,h) in enumerate([(1920,1080),(3840,2160),(1920,1080),(3840,2160)]):
@@ -59,7 +68,7 @@ def big_ai():
             with fitz.open() as doc:
                 pg=doc.new_page(width=w,height=h);pg.draw_rect(pg.rect,color=None,fill=(.9,.92,.96));pg.draw_circle((w*.5,h*.28),h*.14,color=None,fill=(.8,.6,.4));pg.draw_rect(fitz.Rect(w*.30,h*.48,w*.70,h*.86),color=None,fill=(.15,.35,.7));pg.get_pixmap(alpha=False).save(src)
             page.locator('#file').set_input_files(src);expect(page.locator('#run')).to_be_enabled()
-            start=time.monotonic();page.locator('#run').click();expect(page.locator('#download')).to_be_enabled(timeout=240000);process=round(time.monotonic()-start,3)
+            start=time.monotonic();page.locator('#run').click();wait_enabled(page,'#download',240);process=round(time.monotonic()-start,3)
             dimensions=page.locator('#dimensions').inner_text()
             with page.expect_download(timeout=60000) as dl:page.locator('#download').click()
             out=root/f'output-{i}.png';dl.value.save_as(out);pix=fitz.Pixmap(str(out));scale=min(1,4096/max(w,h),math.sqrt(8e6/(w*h)))

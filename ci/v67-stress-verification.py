@@ -13,7 +13,7 @@ def record(name,fn):
     try:row={'status':'PASS','details':fn()}
     except Exception as e:
         import traceback
-        row={'status':'FAIL','error':safe(str(e))[-5000],'trace':safe(traceback.format_exc())[-6000:]}
+        row={'status':'FAIL','error':safe(str(e))[-5000:],'trace':safe(traceback.format_exc())[-6000:]}
     row['seconds']=round(time.monotonic()-start,2)
     report['checks'][name]=row;save();print(name+': '+row['status'],flush=True)
 def task(args,timeout=240,env=None):
@@ -137,4 +137,19 @@ def main():
         except subprocess.TimeoutExpired:os.killpg(server.pid,signal.SIGKILL);server.wait()
     save();print(json.dumps(report,indent=2),flush=True)
     return 0 if all(x['status']=='PASS' for x in report['checks'].values()) else 1
-if __name__=='__main__':raise SystemExit(main())
+def reporter_selftest():
+    import tempfile
+    global REPORT,report
+    with tempfile.TemporaryDirectory() as directory:
+        REPORT=pathlib.Path(directory)/'report.json'
+        report={'checks':{}}
+        def deliberate_failure():raise RuntimeError('synthetic reporter error')
+        record('deliberate_failure',deliberate_failure)
+        record('following_check',lambda:{'continued':True})
+        result=json.loads(REPORT.read_text())['checks']
+        assert result['deliberate_failure']['status']=='FAIL' and 'synthetic reporter error' in result['deliberate_failure']['error']
+        assert result['following_check']['status']=='PASS'
+    print('PASS: failure reporter preserves diagnostics and continues',flush=True)
+if __name__=='__main__':
+    if sys.argv[1:]==['--reporter-selftest']:reporter_selftest()
+    else:raise SystemExit(main())

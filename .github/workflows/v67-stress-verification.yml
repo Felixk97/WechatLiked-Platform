@@ -2,7 +2,7 @@ name: LifeCare V67 stress and security verification
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/v67-stress-verification.yml', 'ci/v67-stress-verification.py', 'ci/v67-stress-browser.py', 'ci/v67-security-candidate.py']
+    paths: ['.github/workflows/v67-stress-verification.yml', 'ci/v67-stress-verification.py', 'ci/v67-stress-browser.py', 'ci/v67-security-candidate.py', 'ci/v67_runtime_patch.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,6 +56,9 @@ jobs:
       - name: Real inference for all seven models
         if: steps.baseline.outcome == 'success'
         run: python audit/extended_model_verification.py models
+      - name: Verify stress reporter handles failures without aborting
+        if: always() && steps.baseline.outcome == 'success'
+        run: python ../ci/v67-stress-verification.py --reporter-selftest
       - name: Run consolidated stress and security checks
         if: always() && steps.baseline.outcome == 'success'
         run: python ../ci/v67-stress-verification.py

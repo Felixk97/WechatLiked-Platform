@@ -24,4 +24,8 @@ print('Candidate resolved Transformers 4.3.2, ExcelJS 4.4.0, patched UUID 11.1.1
     'The npm audit covers the installed dependency graph. ExcelJS ships an upstream prebuilt browser bundle; '
     'the UUID override alone does not rebuild that bundle. Review its embedded UUID code and reachability of the advisory before production approval.\n'
     'All candidate verification must pass; the original V67 archive and prior successful reports remain unchanged.\n')
+# Add the runtime fix before creating the reproducible candidate archive.
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+from v67_runtime_patch import apply
+apply(root)
 shutil.make_archive(str(root.parent/'lifecare-v67-security-candidate'),'zip',root)
