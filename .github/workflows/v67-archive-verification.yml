@@ -1,0 +1,40 @@
+name: LifeCare V67 archive verification
+on:
+  push:
+    branches: [main]
+    paths: ['lifecare-v67-source.zip', '.github/workflows/v67-archive-verification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: v67-source
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and extract source
+        working-directory: .
+        run: |
+          echo 'f968f07eafc7706105d61b786e189b40d3576be38facf5fe492c741f87d597d4  lifecare-v67-source.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q lifecare-v67-source.zip -d v67-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v67-source/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r offline/requirements-tested.txt playwright
+      - run: python -m playwright install --with-deps chromium webkit
+      - run: python audit/complete_verification.py --install --database
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-verification-report
+          path: v67-source/verification-report.json
+          if-no-files-found: warn
