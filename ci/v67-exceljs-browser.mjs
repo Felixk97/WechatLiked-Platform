@@ -13,19 +13,55 @@ const lock=JSON.parse(await readFile('package-lock.json','utf8')).packages;
 if(lock['node_modules/exceljs']?.version!=='4.4.0')throw Error('Unexpected ExcelJS release');
 const shims=require('browserify/lib/builtins.js');
 const nodeModules=new Set(builtinModules.map(s=>s.replace(/^node:/,'')));
-const inject=resolve(root,'scripts/.exceljs-browser-inject.mjs');
-const generated='import {Buffer} from "buffer";import process from "process";import {setImmediate,clearImmediate} from "timers";export {Buffer,process,setImmediate,clearImmediate};\n';
-await writeFile(inject,generated);
+// Separate injection modules to avoid circular initialization through timer,
+// process and buffer shims. setImmediate is a task, not a promise microtask.
+const timer=resolve(root,'scripts/.exceljs-browser-timers.mjs');
+const buffer=resolve(root,'scripts/.exceljs-browser-buffer.mjs');
+const processFile=resolve(root,'scripts/.exceljs-browser-process.mjs');
+const generated=new Map([
+ [timer,`
+// Explicit browser adapter: no global mutation, eval or dependency on Node.
+export function setImmediate(fn,...args){if(typeof fn!=='function')throw new TypeError('Callback must be a function');return globalThis.setTimeout(fn,0,...args);}
+export function clearImmediate(id){globalThis.clearTimeout(id);}
+class Timeout {
+ constructor(id,cancel){this.id=id;this.cancel=cancel;}
+ close(){this.cancel(this.id);}
+ ref(){return this;}
+ unref(){return this;}
+ hasRef(){return false;}
+}
+export function setTimeout(fn,ms,...args){return new Timeout(globalThis.setTimeout(fn,ms,...args),id=>globalThis.clearTimeout(id));}
+export function setInterval(fn,ms,...args){return new Timeout(globalThis.setInterval(fn,ms,...args),id=>globalThis.clearInterval(id));}
+export function clearTimeout(t){if(t instanceof Timeout)t.close();else globalThis.clearTimeout(t);}
+export function clearInterval(t){if(t instanceof Timeout)t.close();else globalThis.clearInterval(t);}
+export function enroll(item,ms){globalThis.clearTimeout(item._idleTimeoutId);item._idleTimeout=ms;}
+export function unenroll(item){globalThis.clearTimeout(item._idleTimeoutId);item._idleTimeout=-1;}
+export function active(item){globalThis.clearTimeout(item._idleTimeoutId);if(item._idleTimeout>=0)item._idleTimeoutId=globalThis.setTimeout(()=>{if(item._onTimeout)item._onTimeout();},item._idleTimeout);}
+export const _unrefActive=active;
+`],
+ [buffer,'import {Buffer} from "buffer";export {Buffer};\n'],
+ [processFile,'import process from "process";export {process};\n'],
+]);
+for(const [file,content] of generated)await writeFile(file,content);
 try{
  const result=await build({
    absWorkingDir:root,entryPoints:[entry],bundle:true,platform:'browser',format:'iife',
    globalName:'ExcelJS',target:['es2020'],minify:true,metafile:true,write:false,
-   outfile:target,inject:[inject],define:{global:'globalThis','process.env.NODE_ENV':'"production"'},
+   outfile:target,inject:[timer,buffer,processFile],define:{global:'globalThis','process.env.NODE_ENV':'"production"'},
    logLevel:'silent',
    plugins:[{name:'locked-node-browser-shims',setup(b){
      b.onResolve({filter:/^(node:)?[A-Za-z_][A-Za-z0-9_/-]*$/},args=>{
        const id=args.path.replace(/^node:/,'');
        if(id==='process')return {path:shims._process};
+       if(id==='timers'||id==='setimmediate')return {path:timer};
+       // JSZip's browser field points to a prebuilt bundle containing its own
+       // old timer polyfill. Use its locked source instead; direct free timer
+       // references receive the same adapter through esbuild injection.
+       if(id==='jszip'){
+         if(!args.importer)return {errors:[{text:'Missing JSZip importer'}]};
+         const pkg=createRequire(args.importer).resolve('jszip/package.json');
+         return {path:resolve(dirname(pkg),'lib/index.js')};
+       }
        if(!nodeModules.has(id)&&!args.path.startsWith('node:'))return;
        if(!shims[id])return {errors:[{text:'No locked browser shim for '+id}]};
        return {path:shims[id]};
@@ -35,10 +71,10 @@ try{
  const versions=new Map(),inventory=[];
  for(const [file,info] of Object.entries(result.metafile.inputs).sort(([a],[b])=>a.localeCompare(b))){
    const full=resolve(root,file),rel=relative(root,full).split(sep).join('/');
-   if(full===inject){
-     inventory.push({path:rel,generated:true,sha256:createHash('sha256').update(generated).digest('hex')});continue;
+   if(generated.has(full)){
+     inventory.push({path:rel,generated:true,sha256:createHash('sha256').update(generated.get(full)).digest('hex')});continue;
    }
-   if(rel.startsWith('../')||rel.includes('/exceljs/dist/'))throw Error('Unapproved ExcelJS browser input: '+rel);
+   if(rel.startsWith('../')||rel.includes('/exceljs/dist/')||rel.includes('/jszip/dist/')||rel.includes('/timers-browserify/')||rel.includes('/setimmediate/'))throw Error('Unapproved ExcelJS browser input: '+rel);
    let dir=dirname(full),pkg;
    while(dir.startsWith(root+sep)){
      try{const v=JSON.parse(await readFile(resolve(dir,'package.json'),'utf8'));if(v.name&&v.version){pkg=v;break}}catch{}
@@ -67,4 +103,4 @@ try{
  console.error('ExcelJS browser build failed: '+String(e.message||e).slice(0,4000));
  for(const detail of (e.errors||[]).slice(0,8))console.error(String(detail.text).slice(0,500),detail.location?.file||'',detail.location?.line||'');
  throw new Error('ExcelJS source bundle verification failed');
-}finally{await unlink(inject).catch(()=>{});}
+}finally{for(const file of generated.keys())await unlink(file).catch(()=>{});}

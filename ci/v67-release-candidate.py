@@ -30,7 +30,7 @@ assert 'ignore = "exit 0"' in (root/'netlify.toml').read_text()
 (root/'RELEASE_CANDIDATE.md').write_text(
     '# LifeCare V67 consolidated release candidate\n\n'
     'Baseline: GitHub security/stress run 46627486313; local Supabase integration run 46634558946; populated migration rehearsal 46636275306.\n\n'
-    'ExcelJS 4.4.0 browser bundle rebuilt from its bare source entry for modern browsers using the existing esbuild engine and Browserify 17.0.1 browser compatibility shims, locked UUID 11.1.1 and an actual input inventory. No prebuilt ExcelJS dist file is published.\n\n'
+    'ExcelJS 4.4.0 browser bundle rebuilt from its bare source entry for modern browsers using the existing esbuild engine and Browserify 17.0.1 browser compatibility shims, locked UUID 11.1.1 and an actual input inventory. No prebuilt ExcelJS or JSZip dist file is used in the rebuilt ExcelJS engine. Independent browser-native timer adapter avoids cyclic global initialization.\n\n'
     'Candidate requires successful build, full regressions, independent XLSX round trips, npm and Python audit and all relevant integration tests. Not production approved. The hosted schema is installed with legacy V46 still active. Relational cutover requires independent backup, maintenance coordination, updated application configuration and explicit authorization. Netlify build skip remains enabled. No credentials or participant records included.\n')
 subprocess.run(['npm','install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],check=True,timeout=600)
 # Preserve the exact source lock for reproduction, excluding generated dependencies and outputs.

@@ -29,7 +29,7 @@ with sync_playwright() as p:
         ctx=b.new_context(service_workers='block')
         ctx.route('**/*',serve)
         page=ctx.new_page();errors=[]
-        page.on('pageerror',lambda e:errors.append(str(e)[:1000]))
+        page.on('pageerror',lambda e:errors.append((getattr(e,'stack',None) or str(e))[:3000]))
         page.on('console',lambda m:errors.append(m.text[:1000]) if m.type=='error' else None)
         page.goto(origin+'/');page.wait_for_load_state('load')
         status=page.evaluate("()=>({globalType:typeof window.ExcelJS,workbookType:typeof window.ExcelJS?.Workbook,secureContext:isSecureContext})")
