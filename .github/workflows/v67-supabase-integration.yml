@@ -1,0 +1,55 @@
+name: LifeCare V67 local Supabase integration
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v67-supabase-integration.yml', 'ci/v67-local-supabase.mjs', 'ci/v67-local-supabase.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lifecare-local-supabase
+  cancel-in-progress: false
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unapproved-security-candidate-source
+          run-id: 46627486313
+          github-token: ${{ github.token }}
+          path: verified-candidate
+      - name: Verify exact source from successful security run
+        run: |
+          echo 'd2b309372987fc30b080e3e13a1d8ad494b82b169ed0925999a46ca4794f8afa  verified-candidate/lifecare-v67-security-candidate.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q verified-candidate/lifecare-v67-security-candidate.zip -d v67-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Check integration test syntax
+        run: |
+          node --check ci/v67-local-supabase.mjs
+          python -m py_compile ci/v67-local-supabase.py
+      - name: Test disposable real Supabase stack
+        run: python ci/v67-local-supabase.py v67-source local-supabase-report.json
+      - name: Report result
+        if: always()
+        run: if [ -f local-supabase-report.json ]; then cat local-supabase-report.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-supabase-integration-report
+          path: local-supabase-report.json
+          if-no-files-found: warn
