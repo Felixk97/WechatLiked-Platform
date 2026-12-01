@@ -50,12 +50,13 @@ jobs:
           python -m playwright install --with-deps chromium webkit
       - name: Preflight rebuilt ExcelJS source bundle
         run: node scripts/exceljs-browser.mjs
+      - name: Focused ExcelJS workbook test under production CSP
+        run: |
+          node scripts/vendor.mjs
+          python audit/exceljs_browser_test.py
       - name: Core verification and database restore
         id: baseline
         run: python audit/complete_verification.py --database
-      - name: Independent workbook round trip in both browsers
-        if: always() && steps.baseline.outcome == 'success'
-        run: python audit/exceljs_browser_test.py
       - name: Actual AI inference
         if: always() && steps.baseline.outcome == 'success'
         run: python audit/extended_model_verification.py models

@@ -17,6 +17,11 @@ s=s.replace(marker,"await import('./exceljs-browser.mjs');\n"+marker,1)
 vendor.write_text(s)
 shutil.copyfile(ci/'v67-exceljs-browser.mjs',root/'scripts/exceljs-browser.mjs')
 shutil.copyfile(ci/'v67-exceljs-browser-test.py',root/'audit/exceljs_browser_test.py')
+# Preserve the XLSX assertion; diagnose the same synthetic workbook before export.
+tally=root/'audit/tally_browser.py';t=tally.read_text()
+needle="        with one.expect_download() as dl: one.locator('#exa').click()"
+assert t.count(needle)==1
+tally.write_text(t.replace(needle,"        one.evaluate(\"async()=>{if(!window.ExcelJS?.Workbook)throw Error('ExcelJS failed to initialize');const w=new ExcelJS.Workbook();w.addWorksheet('Sample tally').addRows([['Name','Barcode'],['Synthetic','0001']]);const bytes=await w.xlsx.writeBuffer();if(!bytes?.length)throw Error('Empty XLSX output');}\")\n"+needle))
 # Include the completed verification scripts in the consolidated archive.
 for name in ['v67-stress-verification.py','v67-stress-browser.py','v67-local-supabase.py','v67-local-supabase.mjs','v67-migration-rehearsal.py']:
     shutil.copyfile(ci/name,root/'audit'/name)
