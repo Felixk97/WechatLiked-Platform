@@ -1,0 +1,68 @@
+name: LifeCare V67 extended verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v67-extended-verification.yml', 'ci/v67-extended-verification.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lifecare-v67-extended
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    defaults:
+      run:
+        working-directory: v67-source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and extract original source
+        working-directory: .
+        run: |
+          echo 'f968f07eafc7706105d61b786e189b40d3576be38facf5fe492c741f87d597d4  lifecare-v67-source.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q lifecare-v67-source.zip -d v67-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Consolidate verified fixes and extend isolated restore test
+        run: |
+          python ../ci/v67-first-run-fixes.py
+          python ../ci/v67-extended-verification.py prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corrected-source-archive
+          path: lifecare-v67-corrected-source.zip
+          if-no-files-found: error
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v67-source/package-lock.json
+      - name: Install local OCR dependency
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+      - run: python -m pip install -r offline/requirements-tested.txt playwright
+      - run: python -m playwright install --with-deps chromium webkit
+      - name: Full verification including isolated database restore
+        run: python audit/complete_verification.py --install --database
+      - name: Real public model range and inference smoke tests
+        if: success()
+        run: python audit/extended_model_verification.py models
+      - name: Print reports
+        if: always()
+        run: |
+          for report in verification-report.json extended-model-report.json; do
+            if [ -f "$report" ]; then cat "$report"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: extended-verification-reports
+          path: |
+            v67-source/verification-report.json
+            v67-source/extended-model-report.json
+          if-no-files-found: warn
