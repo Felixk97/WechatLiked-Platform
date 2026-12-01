@@ -5,7 +5,10 @@ ci=pathlib.Path(__file__).resolve().parent
 p=root/'package.json'
 d=json.loads(p.read_text())
 assert d['dependencies']['exceljs']=='4.4.0' and d['overrides']['exceljs']['uuid']=='11.1.1'
-d.setdefault('devDependencies',{})['browserify']='17.0.1'
+dev=d.setdefault('devDependencies',{})
+dev.pop('browserify',None)
+# Versions taken from the successfully exercised attempt #4 bundle inventory.
+dev.update({'buffer':'5.2.1','events':'3.3.0','stream-browserify':'3.0.0','string_decoder':'1.4.0','util':'0.12.5','process':'0.11.10','create-hash':'1.2.0'})
 p.write_text(json.dumps(d,indent=2)+'\n')
 vendor=root/'scripts/vendor.mjs';s=vendor.read_text()
 old="'exceljs/dist/exceljs.min.js':'exceljs.js',"
@@ -30,8 +33,12 @@ assert 'ignore = "exit 0"' in (root/'netlify.toml').read_text()
 (root/'RELEASE_CANDIDATE.md').write_text(
     '# LifeCare V67 consolidated release candidate\n\n'
     'Baseline: GitHub security/stress run 46627486313; local Supabase integration run 46634558946; populated migration rehearsal 46636275306.\n\n'
-    'ExcelJS 4.4.0 browser bundle rebuilt from its bare source entry for modern browsers using the existing esbuild engine and Browserify 17.0.1 browser compatibility shims, locked UUID 11.1.1 and an actual input inventory. No prebuilt ExcelJS or JSZip dist file is used in the rebuilt ExcelJS engine. Independent browser-native timer adapter avoids cyclic global initialization.\n\n'
+    'ExcelJS 4.4.0 browser bundle rebuilt from its bare source entry for modern browsers using the existing esbuild engine and a minimal set of locked browser compatibility shims, locked UUID 11.1.1 and an actual input inventory. No prebuilt ExcelJS or JSZip dist file is used in the rebuilt ExcelJS engine. Independent browser-native timer adapter avoids cyclic global initialization. Worksheet protection uses the same create-hash implementation with native cryptographic random bytes; signing and elliptic-curve dependencies are excluded from the lock and browser bundle.\n\n'
     'Candidate requires successful build, full regressions, independent XLSX round trips, npm and Python audit and all relevant integration tests. Not production approved. The hosted schema is installed with legacy V46 still active. Relational cutover requires independent backup, maintenance coordination, updated application configuration and explicit authorization. Netlify build skip remains enabled. No credentials or participant records included.\n')
 subprocess.run(['npm','install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],check=True,timeout=600)
+locked=json.loads((root/'package-lock.json').read_text())['packages']
+denied={'browserify','crypto-browserify','browserify-sign','create-ecdh','elliptic'}
+assert not any(k.rsplit('/',1)[-1] in denied for k in locked), 'Unwanted crypto dependency persists in lock'
+
 # Preserve the exact source lock for reproduction, excluding generated dependencies and outputs.
 shutil.make_archive(str(root.parent/'lifecare-v67-consolidated-candidate'),'zip',root)

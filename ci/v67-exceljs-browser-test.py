@@ -50,6 +50,7 @@ with sync_playwright() as p:
             sheet.getCell('A1').font={bold:true};sheet.getCell('B2').numFmt='@';
             sheet.autoFilter='A1:C3';sheet.views=[{state:'frozen',ySplit:1}];
             sheet.getCell('A2').note='Synthetic test comment';
+            await sheet.protect('Synthetic protection password',{spinCount:1000});
             const bytes=new Uint8Array(await book.xlsx.writeBuffer());
             const copy=new ExcelJS.Workbook();await copy.xlsx.load(bytes);
             const s=copy.getWorksheet('Tally');
@@ -63,7 +64,15 @@ with sync_playwright() as p:
         w=openpyxl.load_workbook(io.BytesIO(bytes(data)));s=w['Tally']
         assert s['B2'].value=='0001' and s['C4'].value=='=SUM(C2:C3)' and s['A1'].font.bold
         assert s['A2'].comment.text=='Synthetic test comment' and s.freeze_panes=='A2' and s.auto_filter.ref=='A1:C3'
-        results.append({'engine':engine.name,'status':'PASS','independentInput':True,'independentOutput':True,'externalNetworkBlocked':True,'productionCSP':True,'formula':True,'comment':True,'leadingZeros':True,'malformedRejected':True})
+        # Independently verify OOXML sheet protection, not just a self-roundtrip.
+        protection=s.protection
+        assert protection.sheet and protection.algorithmName=='SHA-512' and protection.spinCount==1000
+        salt=base64.b64decode(protection.saltValue,validate=True);assert len(salt)==16
+        digest=hashlib.sha512(salt+'Synthetic protection password'.encode('utf-16le')).digest()
+        for i in range(protection.spinCount):digest=hashlib.sha512(digest+i.to_bytes(4,'little')).digest()
+        assert base64.b64encode(digest).decode()==protection.hashValue,'Independent sheet protection hash mismatch'
+        assert not errors,errors
+        results.append({'engine':engine.name,'status':'PASS','worksheetProtectionHashVerified':True,'independentInput':True,'independentOutput':True,'externalNetworkBlocked':True,'productionCSP':True,'formula':True,'comment':True,'leadingZeros':True,'malformedRejected':True})
         ctx.close();b.close()
         print(engine.name+': rebuilt ExcelJS round trip PASS',flush=True)
 save()
