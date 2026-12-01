@@ -1,0 +1,58 @@
+name: LifeCare V67 stress and security verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v67-stress-verification.yml', 'ci/v67-stress-verification.py', 'ci/v67-stress-browser.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lifecare-v67-stress
+  cancel-in-progress: false
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: v67-source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and extract original archive
+        working-directory: .
+        run: |
+          echo 'f968f07eafc7706105d61b786e189b40d3576be38facf5fe492c741f87d597d4  lifecare-v67-source.zip' | sha256sum -c -
+          mkdir v67-source
+          unzip -q lifecare-v67-source.zip -d v67-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Apply previously verified source corrections
+        run: python ../ci/v67-first-run-fixes.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v67-source/package-lock.json
+      - name: Install dependencies and build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          python -m pip install -r offline/requirements-tested.txt playwright pip-audit
+          npm ci --no-audit --no-fund
+          python audit/ci_transformers_distribution.py
+          npm run build
+      - run: python -m playwright install --with-deps chromium webkit
+      - name: Run consolidated stress and security checks
+        run: python ../ci/v67-stress-verification.py
+      - name: Print stress verification report
+        if: always()
+        run: if [ -f stress-verification-report.json ]; then cat stress-verification-report.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stress-verification-report
+          path: v67-source/stress-verification-report.json
+          if-no-files-found: warn
