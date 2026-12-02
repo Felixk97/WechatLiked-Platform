@@ -1,0 +1,117 @@
+name: LifeCare V77 consolidated verification
+on:
+  push:
+    branches: [main]
+    paths: ['LifeCare_V77_consolidated.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lifecare-v77-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: v77-source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact V77 archive and extract safely
+        working-directory: .
+        run: |
+          echo 'd4a58e88f71b338d5c79d9109cb069ee234a038098ff1dbe0cd03034b203f1ab  LifeCare_V77_consolidated.zip' | sha256sum -c -
+          python - <<'PY'
+          import pathlib, zipfile, stat
+          with zipfile.ZipFile('LifeCare_V77_consolidated.zip') as z:
+              names=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename
+                  assert not stat.S_ISLNK(i.external_attr >> 16) and i.filename not in names
+                  names.add(i.filename)
+              assert z.testzip() is None
+              assert len([i for i in z.infolist() if not i.is_dir()])==282
+              z.extractall('v77-source')
+          assert 'ignore = "exit 0"' in pathlib.Path('v77-source/netlify.toml').read_text()
+          assert 'ignore = "exit 0"' in pathlib.Path('netlify.toml').read_text()
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies and browser tools
+        id: install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          python -m pip install -r offline/requirements-tested.txt playwright pip-audit
+          npm ci --no-audit --no-fund
+          python -m playwright install --with-deps chromium webkit
+      - name: Core verification and isolated database restore
+        id: baseline
+        run: python audit/complete_verification.py --database
+      - name: ExcelJS and V77 independent workbook browser checks
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          node scripts/vendor.mjs
+          python audit/exceljs_browser_test.py
+          python audit/v77_workbook_browser.py
+          python ../ci/v77-real-workbook.py
+          python audit/v77_mobile_css.py
+      - name: Actual synthetic AI inference
+        if: always() && steps.baseline.outcome == 'success'
+        run: python audit/extended_model_verification.py models
+      - name: Stress and security verification
+        if: always() && steps.baseline.outcome == 'success'
+        run: |
+          # Update stale V70 cache test anchors only in temporary CI harness.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('audit/v67-stress-verification.py')
+          s=p.read_text()
+          cache=re.search(r"const CACHE='(lc-tally-shell-v\d+)'",Path('public/sample-tally/sw.js').read_text()).group(1)
+          assert cache=='lc-tally-shell-v77'
+          assert 'lc-tally-shell-v70' in s
+          p.write_text(s.replace('lc-tally-shell-v70',cache))
+          PY
+          python audit/v67-stress-verification.py
+      - name: Independent dependency security audit
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          mkdir -p build-reports
+          set +e
+          npm audit --json > build-reports/v77-npm-audit.json
+          n=$?
+          python -m pip_audit -r offline/requirements-tested.txt --format json > build-reports/v77-python-audit.json
+          p=$?
+          echo "npm audit exit: $n; Python audit exit: $p"
+          test "$n" = 0 && test "$p" = 0
+      - name: Print verification reports
+        if: always()
+        run: |
+          for f in verification-report.json extended-model-report.json stress-verification-report.json build-reports/exceljs-browser-tests.json build-reports/v77-real-workbook.json; do
+            if [ -f "$f" ]; then cat "$f"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v77-verification-reports
+          path: |
+            v77-source/verification-report.json
+            v77-source/extended-model-report.json
+            v77-source/stress-verification-report.json
+            v77-source/build-reports/*.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: v77-verified-source
+          path: LifeCare_V77_consolidated.zip
+          if-no-files-found: error
