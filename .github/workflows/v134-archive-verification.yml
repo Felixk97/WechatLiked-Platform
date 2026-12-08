@@ -9,11 +9,11 @@ jobs:
   verify:
     name: V136 ${{ matrix.scope }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        scope: [source, browser, production]
+        scope: [source, browser, production, ai]
     steps:
       - uses: actions/checkout@v4
       - name: Verify and extract exact V136 archive
@@ -65,6 +65,86 @@ jobs:
         if: matrix.scope == 'production'
         working-directory: verification-source
         run: python audit/complete_verification.py --install --database --report verification-report.json
+      - name: Build exact V136 for real-model testing
+        if: matrix.scope == 'ai'
+        working-directory: verification-source
+        run: |
+          npm ci --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
+          python audit/ci_transformers_distribution.py
+          npm run build
+      - name: Run real image AI model smoke tests with generated artwork
+        if: matrix.scope == 'ai'
+        working-directory: verification-source
+        run: python audit/extended_model_verification.py models
+      - name: Capture built interface for visual review
+        if: matrix.scope == 'production' && success()
+        working-directory: verification-source
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, sys, time, urllib.request
+          from playwright.sync_api import sync_playwright
+          out = pathlib.Path('visual-review')
+          out.mkdir(exist_ok=True)
+          base = 'http://127.0.0.1:8766'
+          paths = {'home':'/', 'offline':'/offline-tools/index.html',
+                   'sample-tally':'/sample-tally/index.html', 'image-ai':'/image-local/index.html',
+                   **{tool:'/studio/index.html?tool='+tool for tool in
+                      ['pdf','image','excel','word','codes','scan','files','design','text','calc']}}
+          server = subprocess.Popen([sys.executable,'audit/tally_local.py'])
+          result = []
+          try:
+              for _ in range(80):
+                  if server.poll() is not None:
+                      raise RuntimeError('Synthetic staging stopped')
+                  try:
+                      with urllib.request.urlopen(base+'/api/apps',timeout=1) as resp:
+                          if json.load(resp).get('syntheticTally') is True:
+                              break
+                  except (OSError,ValueError):
+                      pass
+                  time.sleep(.25)
+              else:
+                  raise RuntimeError('Synthetic staging unavailable')
+              with sync_playwright() as p:
+                  for engine in ('chromium','webkit'):
+                      with_browser = getattr(p,engine).launch()
+                      try:
+                          for width,height in ((390,844),(1280,900)):
+                              ctx = with_browser.new_context(viewport={'width':width,'height':height},service_workers='block')
+                              ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
+                              try:
+                                  for name,path in paths.items():
+                                      page = ctx.new_page()
+                                      response = page.goto(base+path,wait_until='domcontentloaded',timeout=30000)
+                                      assert response and response.ok, (engine,width,name)
+                                      page.wait_for_timeout(650)
+                                      size = page.evaluate('({w:document.documentElement.scrollWidth,v:document.documentElement.clientWidth})')
+                                      filename = f'{engine}-{width}-{name}.png'
+                                      page.screenshot(path=str(out/filename),full_page=True,timeout=30000,animations='disabled')
+                                      result.append({'engine':engine,'width':width,'page':name,'screenshot':filename,'overflow':size['w']>size['v']+2})
+                                      page.close()
+                              finally:
+                                  ctx.close()
+                      finally:
+                          with_browser.close()
+          finally:
+              (out/'index.json').write_text(json.dumps(result,indent=2)+'\n')
+              server.terminate()
+              try:
+                  server.wait(timeout=10)
+              except subprocess.TimeoutExpired:
+                  server.kill()
+                  server.wait()
+          assert len(result)==56, 'Incomplete screenshot collection'
+          print(f'Captured {len(result)} synthetic interface screenshots for human visual review.')
+          PY
+      - name: Upload visual review screenshots
+        if: matrix.scope == 'production' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: V136-visual-review
+          path: verification-source/visual-review/
+          if-no-files-found: warn
       - name: Upload actual verification reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,6 +153,7 @@ jobs:
           path: |
             verification-source/*verification-report.json
             verification-source/source-browser-report.json
+            verification-source/extended-model-report.json
             verification-source/verification-staging.log
             verification-source/build-reports/exceljs-browser-tests.json
             verification-source/build-reports/v113-pdf-runtime.json
