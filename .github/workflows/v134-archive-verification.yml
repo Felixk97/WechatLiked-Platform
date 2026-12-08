@@ -1,13 +1,13 @@
-name: V136 exact consolidated archive verification (synthetic only)
+name: V137 exact consolidated archive verification (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
-    paths: [LifeCare_V136_Consolidated.zip]
+    paths: [LifeCare_V137_Consolidated.zip]
 permissions:
   contents: read
 jobs:
   verify:
-    name: V136 ${{ matrix.scope }}
+    name: V137 ${{ matrix.scope }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -16,18 +16,18 @@ jobs:
         scope: [source, browser, production, ai]
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and extract exact V136 archive
+      - name: Verify and extract exact V137 archive
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, zipfile, stat
-          archive = pathlib.Path('LifeCare_V136_Consolidated.zip')
-          expected = 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158'
+          archive = pathlib.Path('LifeCare_V137_Consolidated.zip')
+          expected = 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459'
           assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, 'Wrong archive or corrupted upload'
           target = pathlib.Path('verification-source')
           target.mkdir()
           with zipfile.ZipFile(archive) as z:
               entries = z.infolist()
-              assert len(entries) == 537
+              assert len(entries) == 539
               assert sum(e.file_size for e in entries) < 500_000_000
               for e in entries:
                   name = pathlib.PurePosixPath(e.filename)
@@ -65,7 +65,7 @@ jobs:
         if: matrix.scope == 'production'
         working-directory: verification-source
         run: python audit/complete_verification.py --install --database --report verification-report.json
-      - name: Build exact V136 for real-model testing
+      - name: Build exact V137 for real-model testing
         if: matrix.scope == 'ai'
         working-directory: verification-source
         run: |
@@ -142,14 +142,14 @@ jobs:
         if: matrix.scope == 'production' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: V136-visual-review
+          name: V137-visual-review
           path: verification-source/visual-review/
           if-no-files-found: warn
       - name: Upload actual verification reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: V136-${{ matrix.scope }}-report
+          name: V137-${{ matrix.scope }}-report
           path: |
             verification-source/*verification-report.json
             verification-source/source-browser-report.json
