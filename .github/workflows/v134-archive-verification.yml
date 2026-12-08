@@ -1,13 +1,13 @@
-name: V135 exact consolidated archive verification (synthetic only)
+name: V136 exact consolidated archive verification (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
-    paths: [LifeCare_V135_Consolidated.zip]
+    paths: [LifeCare_V136_Consolidated.zip]
 permissions:
   contents: read
 jobs:
   verify:
-    name: V135 ${{ matrix.scope }}
+    name: V136 ${{ matrix.scope }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -16,18 +16,18 @@ jobs:
         scope: [source, browser, production]
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and extract exact V135 archive
+      - name: Verify and extract exact V136 archive
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, zipfile, stat
-          archive = pathlib.Path('LifeCare_V135_Consolidated.zip')
-          expected = 'aeda861d7bfe9bc54a350347c3a795ae03cf6d1e88c7630846ce7dd13b3f765f'
+          archive = pathlib.Path('LifeCare_V136_Consolidated.zip')
+          expected = 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158'
           assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, 'Wrong archive or corrupted upload'
           target = pathlib.Path('verification-source')
           target.mkdir()
           with zipfile.ZipFile(archive) as z:
               entries = z.infolist()
-              assert len(entries) == 536
+              assert len(entries) == 537
               assert sum(e.file_size for e in entries) < 500_000_000
               for e in entries:
                   name = pathlib.PurePosixPath(e.filename)
@@ -69,7 +69,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: V135-${{ matrix.scope }}-report
+          name: V136-${{ matrix.scope }}-report
           path: |
             verification-source/*verification-report.json
             verification-source/source-browser-report.json
