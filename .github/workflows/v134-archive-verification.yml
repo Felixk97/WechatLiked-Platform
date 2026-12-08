@@ -1,0 +1,76 @@
+name: V134 exact archive verification (synthetic only)
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths: [LifeCare_V134_Platform_Development.zip]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: V134 ${{ matrix.scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [source, browser, production]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract exact V134 archive
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile, stat
+          archive = pathlib.Path('LifeCare_V134_Platform_Development.zip')
+          expected = 'efe15644ebed824880dc99dc52a3d13c745bb335073889b101c24bf7b3bc10f3'
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, 'Wrong archive or corrupted upload'
+          target = pathlib.Path('verification-source')
+          target.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              assert len(entries) == 810
+              assert sum(e.file_size for e in entries) < 500_000_000
+              for e in entries:
+                  name = pathlib.PurePosixPath(e.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+              assert z.testzip() is None
+              z.extractall(target)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python document test tools
+        if: matrix.scope != 'browser'
+        working-directory: verification-source
+        run: python -m pip install -r offline/requirements-tested.txt
+      - name: Install browser test tools
+        if: matrix.scope != 'source'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium webkit
+      - name: Run independent source tests
+        if: matrix.scope == 'source'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --source-only --report source-verification-report.json
+      - name: Run independent browser tests
+        if: matrix.scope == 'browser'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --source-browser-only --report source-browser-report.json
+      - name: Run production build and synthetic integration checks
+        if: matrix.scope == 'production'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --install --database --report verification-report.json
+      - name: Upload actual verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: V134-${{ matrix.scope }}-report
+          path: |
+            verification-source/*verification-report.json
+            verification-source/source-browser-report.json
+            verification-source/verification-staging.log
+            verification-source/build-reports/exceljs-browser-tests.json
+            verification-source/build-reports/v113-pdf-runtime.json
+          if-no-files-found: warn
