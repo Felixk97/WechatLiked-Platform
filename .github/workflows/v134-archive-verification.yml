@@ -1,13 +1,13 @@
-name: V137 exact consolidated archive verification (synthetic only)
+name: V138 exact consolidated archive verification (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
-    paths: [LifeCare_V137_Consolidated.zip, verification/v137-source.delta.b64]
+    paths: [LifeCare_V138_Consolidated.zip, verification/v138-source.delta.b64]
 permissions:
   contents: read
 jobs:
   verify:
-    name: V137 ${{ matrix.scope }}
+    name: V138 ${{ matrix.scope }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -16,7 +16,7 @@ jobs:
         scope: [source, browser, production, ai]
     steps:
       - uses: actions/checkout@v4
-      - name: Verify exact V137 source (ZIP or authenticated source delta)
+      - name: Verify exact V138 source (ZIP or verified source deltas)
         run: |
           python3 - <<'PY'
           import base64, hashlib, json, pathlib, stat, zipfile, zlib
@@ -35,13 +35,9 @@ jobs:
                       assert not e.is_dir()
                   assert z.testzip() is None
                   return {e.filename: z.read(e) for e in entries}
-          archive = pathlib.Path('LifeCare_V137_Consolidated.zip')
-          if archive.exists():
-              files = safe_zip(archive, 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459', 539)
-          else:
-              files = safe_zip(pathlib.Path('LifeCare_V136_Consolidated.zip'), 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158', 537)
-              encoded = b''.join(pathlib.Path('verification/v137-source.delta.b64').read_bytes().split())
-              assert sha(encoded) == 'b37cb695a512552fe9de7d641f922bd159f30f1020224a73324182cd2b784316', 'Source delta checksum mismatch'
+          def apply_delta(files, path, expected):
+              encoded = b''.join(pathlib.Path(path).read_bytes().split())
+              assert sha(encoded) == expected, 'Source delta checksum mismatch'
               delta = json.loads(zlib.decompress(base64.b64decode(encoded, validate=True)))
               for name, ops in delta.items():
                   rel = pathlib.PurePosixPath(name)
@@ -57,16 +53,31 @@ jobs:
                           assert len(op) == 1
                           chunks.append(base64.b64decode(op[0], validate=True))
                   files[name] = b''.join(chunks)
-          assert len(files) == 539
-          manifest = ''.join(name+'\0'+sha(files[name])+'\n' for name in sorted(files)).encode()
-          assert sha(manifest) == 'd3bdc5b1478cc589cd9abe5d35e2d12a0932ef7f190115a034f795c21a7cfb5d', 'V137 source manifest mismatch'
+              return files
+          def check_manifest(files, count, expected):
+              assert len(files) == count
+              manifest = ''.join(name+'\0'+sha(files[name])+'\n' for name in sorted(files)).encode()
+              assert sha(manifest) == expected, 'Source manifest mismatch'
+          latest = pathlib.Path('LifeCare_V138_Consolidated.zip')
+          if latest.exists():
+              files = safe_zip(latest, '8b6c4dc03ce7a65aab98d68cbe2d5edb9017b0b40fdc0cb7f56810a39e2ee517', 540)
+          else:
+              base = pathlib.Path('LifeCare_V137_Consolidated.zip')
+              if base.exists():
+                  files = safe_zip(base, 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459', 539)
+              else:
+                  files = safe_zip(pathlib.Path('LifeCare_V136_Consolidated.zip'), 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158', 537)
+                  apply_delta(files, 'verification/v137-source.delta.b64', 'b37cb695a512552fe9de7d641f922bd159f30f1020224a73324182cd2b784316')
+              check_manifest(files, 539, 'd3bdc5b1478cc589cd9abe5d35e2d12a0932ef7f190115a034f795c21a7cfb5d')
+              apply_delta(files, 'verification/v138-source.delta.b64', '65d58569404feb23c606aac09abcc6932b29b6a06e09d355ffe739fbddedf082')
+          check_manifest(files, 540, '7bfc17d47026cecb4d7404b80d35a03e0a1b178aa90e5b4dfbfd7b8b9285f378')
           target = pathlib.Path('verification-source')
           target.mkdir()
           for name, contents in files.items():
               dest = target / name
               dest.parent.mkdir(parents=True, exist_ok=True)
               dest.write_bytes(contents)
-          print('Verified all 539 exact V137 source files against the original archive manifest.')
+          print('Verified all 540 exact V138 source files against the original archive manifest.')
           PY
       - uses: actions/setup-node@v4
         with:
@@ -98,7 +109,7 @@ jobs:
         if: matrix.scope == 'production'
         working-directory: verification-source
         run: python audit/complete_verification.py --install --database --report verification-report.json
-      - name: Build exact V137 for real-model testing
+      - name: Build exact V138 for real-model testing
         if: matrix.scope == 'ai'
         working-directory: verification-source
         run: |
@@ -175,14 +186,14 @@ jobs:
         if: matrix.scope == 'production' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: V137-visual-review
+          name: V138-visual-review
           path: verification-source/visual-review/
           if-no-files-found: warn
       - name: Upload actual verification reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: V137-${{ matrix.scope }}-report
+          name: V138-${{ matrix.scope }}-report
           path: |
             verification-source/*verification-report.json
             verification-source/source-browser-report.json
