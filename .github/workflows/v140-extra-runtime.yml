@@ -1,15 +1,15 @@
-name: V143 additional release runtime checks (synthetic only)
+name: V144 additional release runtime checks (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
     paths:
-      - LifeCare_V143_Consolidated.zip
-      - verification/v143-source.delta.b64
+      - LifeCare_V144_Consolidated.zip
+      - verification/v144-source.delta.b64
 permissions:
   contents: read
 jobs:
   verify:
-    name: V143 ${{ matrix.scope }} compatibility
+    name: V144 ${{ matrix.scope }} compatibility
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -18,7 +18,7 @@ jobs:
         scope: [office, vision, workbook]
     steps:
       - uses: actions/checkout@v4
-      - name: Verify exact V143 source (ZIP or verified source deltas)
+      - name: Verify exact V144 source (ZIP or verified source deltas)
         run: |
           python3 - <<'PY'
           import base64, hashlib, json, pathlib, stat, zipfile, zlib
@@ -60,56 +60,62 @@ jobs:
               assert len(files) == count
               manifest = ''.join(name+'\0'+sha(files[name])+'\n' for name in sorted(files)).encode()
               assert sha(manifest) == expected, 'Source manifest mismatch'
-          candidate143 = pathlib.Path('LifeCare_V143_Consolidated.zip')
-          if candidate143.exists():
-              files = safe_zip(candidate143, '2daf1305af01caa4dfb154e3181024d5edd3a39db4052cf783e246da59e11cc6', 549)
+          candidate144 = pathlib.Path('LifeCare_V144_Consolidated.zip')
+          if candidate144.exists():
+              files = safe_zip(candidate144, '9f7ab3b2918152105e3fcca1d35bbf1393344b92fc7c19cfb3b8868dbac0c6d5', 550)
           else:
-              current = pathlib.Path('LifeCare_V142_Consolidated.zip')
-              if current.exists():
-                  files = safe_zip(current, '0673dffb52ad4b79d02b57c584a404a81f6acfd11665be4aa4121692bbaa4ccf', 548)
+              candidate143 = pathlib.Path('LifeCare_V143_Consolidated.zip')
+              if candidate143.exists():
+                  files = safe_zip(candidate143, '2daf1305af01caa4dfb154e3181024d5edd3a39db4052cf783e246da59e11cc6', 549)
               else:
-                  release_candidate = pathlib.Path('LifeCare_V141_Consolidated.zip')
-                  if release_candidate.exists():
-                      files = safe_zip(release_candidate, '3cc5b8a422d8749dcb35138815858b4093b0533ca5e69854964d0cfd42fd75a4', 546)
+                  current = pathlib.Path('LifeCare_V142_Consolidated.zip')
+                  if current.exists():
+                      files = safe_zip(current, '0673dffb52ad4b79d02b57c584a404a81f6acfd11665be4aa4121692bbaa4ccf', 548)
                   else:
-                      final_candidate = pathlib.Path('LifeCare_V140_Consolidated.zip')
-                      if final_candidate.exists():
-                          files = safe_zip(final_candidate, '63231c7c74545af797a71a42dff702d0e787f882cc32019f92f644e07f1b7792', 545)
+                      release_candidate = pathlib.Path('LifeCare_V141_Consolidated.zip')
+                      if release_candidate.exists():
+                          files = safe_zip(release_candidate, '3cc5b8a422d8749dcb35138815858b4093b0533ca5e69854964d0cfd42fd75a4', 546)
                       else:
-                          candidate = pathlib.Path('LifeCare_V139_Consolidated.zip')
-                          if candidate.exists():
-                              files = safe_zip(candidate, '919a2e935413261ba5e5ef90665aec17686db29cb310190d66ed66039fff4ef1', 543)
+                          final_candidate = pathlib.Path('LifeCare_V140_Consolidated.zip')
+                          if final_candidate.exists():
+                              files = safe_zip(final_candidate, '63231c7c74545af797a71a42dff702d0e787f882cc32019f92f644e07f1b7792', 545)
                           else:
-                              latest = pathlib.Path('LifeCare_V138_Consolidated.zip')
-                              if latest.exists():
-                                  files = safe_zip(latest, '8b6c4dc03ce7a65aab98d68cbe2d5edb9017b0b40fdc0cb7f56810a39e2ee517', 540)
+                              candidate = pathlib.Path('LifeCare_V139_Consolidated.zip')
+                              if candidate.exists():
+                                  files = safe_zip(candidate, '919a2e935413261ba5e5ef90665aec17686db29cb310190d66ed66039fff4ef1', 543)
                               else:
-                                  base = pathlib.Path('LifeCare_V137_Consolidated.zip')
-                                  if base.exists():
-                                      files = safe_zip(base, 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459', 539)
+                                  latest = pathlib.Path('LifeCare_V138_Consolidated.zip')
+                                  if latest.exists():
+                                      files = safe_zip(latest, '8b6c4dc03ce7a65aab98d68cbe2d5edb9017b0b40fdc0cb7f56810a39e2ee517', 540)
                                   else:
-                                      files = safe_zip(pathlib.Path('LifeCare_V136_Consolidated.zip'), 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158', 537)
-                                      apply_delta(files, 'verification/v137-source.delta.b64', 'b37cb695a512552fe9de7d641f922bd159f30f1020224a73324182cd2b784316')
-                                  check_manifest(files, 539, 'd3bdc5b1478cc589cd9abe5d35e2d12a0932ef7f190115a034f795c21a7cfb5d')
-                                  apply_delta(files, 'verification/v138-source.delta.b64', '65d58569404feb23c606aac09abcc6932b29b6a06e09d355ffe739fbddedf082')
-                              check_manifest(files, 540, '7bfc17d47026cecb4d7404b80d35a03e0a1b178aa90e5b4dfbfd7b8b9285f378')
-                              apply_delta(files, 'verification/v139-source.delta.b64', '3427c65ab91ded3e8e268a97de0fcbe0b847ca9a2668e5539356987483b8670e')
-                          check_manifest(files, 543, 'a7a2bb0b3efc80f59f7ed8fd9331d5b765a103c692e1601b77aabadd43c6a7ce')
-                          apply_delta(files, 'verification/v140-source.delta.b64', '3ca731b989fc29524acfbe3713c442b800ec742acbb1d7fa0c19d229f5b059f1')
-                      check_manifest(files, 545, 'a6792b195487cfd13585bd6015fc075ed612ca40a0e8459b90dd9517c98ee861')
-                      apply_delta(files, 'verification/v141-source.delta.b64', '118866842c1cd11151a2a7275d5e36537ce7483b95ff9110d6217d7375fc635d')
-                  check_manifest(files, 546, 'd5897f58ebdd401e8ac88dacabc389673679c109431288514a9d1dbeea3445ab')
-                  apply_delta(files, 'verification/v142-source.delta.b64', '55491434a211bdae5da73307c752814c8126fe19f841ee2141364b2c28ccd37f')
-              check_manifest(files, 548, '4a99ef6bdd15b58c894e58d0d31471739198dbb6d030d084b4725ec0e0af14d7')
-              apply_delta(files, 'verification/v143-source.delta.b64', 'd264a6c0bb733ddcd8b7fb037e3a32225657ab39fcf1b1d20af3cb419f71725c')
-          check_manifest(files, 549, '24945194bda9ddc29cc69040a9c8e215abfce9a3b8c34cc9a971fd043b89fc18')
+                                      base = pathlib.Path('LifeCare_V137_Consolidated.zip')
+                                      if base.exists():
+                                          files = safe_zip(base, 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459', 539)
+                                      else:
+                                          files = safe_zip(pathlib.Path('LifeCare_V136_Consolidated.zip'), 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158', 537)
+                                          apply_delta(files, 'verification/v137-source.delta.b64', 'b37cb695a512552fe9de7d641f922bd159f30f1020224a73324182cd2b784316')
+                                      check_manifest(files, 539, 'd3bdc5b1478cc589cd9abe5d35e2d12a0932ef7f190115a034f795c21a7cfb5d')
+                                      apply_delta(files, 'verification/v138-source.delta.b64', '65d58569404feb23c606aac09abcc6932b29b6a06e09d355ffe739fbddedf082')
+                                  check_manifest(files, 540, '7bfc17d47026cecb4d7404b80d35a03e0a1b178aa90e5b4dfbfd7b8b9285f378')
+                                  apply_delta(files, 'verification/v139-source.delta.b64', '3427c65ab91ded3e8e268a97de0fcbe0b847ca9a2668e5539356987483b8670e')
+                              check_manifest(files, 543, 'a7a2bb0b3efc80f59f7ed8fd9331d5b765a103c692e1601b77aabadd43c6a7ce')
+                              apply_delta(files, 'verification/v140-source.delta.b64', '3ca731b989fc29524acfbe3713c442b800ec742acbb1d7fa0c19d229f5b059f1')
+                          check_manifest(files, 545, 'a6792b195487cfd13585bd6015fc075ed612ca40a0e8459b90dd9517c98ee861')
+                          apply_delta(files, 'verification/v141-source.delta.b64', '118866842c1cd11151a2a7275d5e36537ce7483b95ff9110d6217d7375fc635d')
+                      check_manifest(files, 546, 'd5897f58ebdd401e8ac88dacabc389673679c109431288514a9d1dbeea3445ab')
+                      apply_delta(files, 'verification/v142-source.delta.b64', '55491434a211bdae5da73307c752814c8126fe19f841ee2141364b2c28ccd37f')
+                  check_manifest(files, 548, '4a99ef6bdd15b58c894e58d0d31471739198dbb6d030d084b4725ec0e0af14d7')
+                  apply_delta(files, 'verification/v143-source.delta.b64', 'd264a6c0bb733ddcd8b7fb037e3a32225657ab39fcf1b1d20af3cb419f71725c')
+              check_manifest(files, 549, '24945194bda9ddc29cc69040a9c8e215abfce9a3b8c34cc9a971fd043b89fc18')
+              apply_delta(files, 'verification/v144-source.delta.b64', 'ff9fe20965dec3966660c062cb026c087c62165b968d77ef41350497e3461c60')
+          check_manifest(files, 550, '9f4afa820041055e000b129a6e02162fa3179f58ce0f43aa0a330b947a61a1b9')
           target = pathlib.Path('verification-source')
           target.mkdir()
           for name, contents in files.items():
               dest = target / name
               dest.parent.mkdir(parents=True, exist_ok=True)
               dest.write_bytes(contents)
-          print('Verified all 549 exact V143 source files against the original archive manifest.')
+          print('Verified all 550 exact V144 source files against the original archive manifest.')
           PY
       - uses: actions/setup-node@v4
         with:
@@ -143,7 +149,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: V143-extra-${{ matrix.scope }}
+          name: V144-extra-${{ matrix.scope }}
           path: |
             verification-source/release-runtime-results/*.json
             verification-source/release-runtime-results/*.docx
