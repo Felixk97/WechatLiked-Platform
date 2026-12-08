@@ -2,7 +2,7 @@ name: V137 exact consolidated archive verification (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
-    paths: [LifeCare_V137_Consolidated.zip]
+    paths: [LifeCare_V137_Consolidated.zip, verification/v137-source.delta.b64]
 permissions:
   contents: read
 jobs:
@@ -16,24 +16,57 @@ jobs:
         scope: [source, browser, production, ai]
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and extract exact V137 archive
+      - name: Verify exact V137 source (ZIP or authenticated source delta)
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib, zipfile, stat
+          import base64, hashlib, json, pathlib, stat, zipfile, zlib
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def safe_zip(path, expected, count):
+              assert sha(path.read_bytes()) == expected, 'Wrong archive or corrupted upload'
+              with zipfile.ZipFile(path) as z:
+                  entries = z.infolist()
+                  assert len(entries) == count
+                  assert sum(e.file_size for e in entries) < 500_000_000
+                  assert len({e.filename for e in entries}) == count
+                  for e in entries:
+                      name = pathlib.PurePosixPath(e.filename)
+                      assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+                      assert not e.is_dir()
+                  assert z.testzip() is None
+                  return {e.filename: z.read(e) for e in entries}
           archive = pathlib.Path('LifeCare_V137_Consolidated.zip')
-          expected = 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459'
-          assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, 'Wrong archive or corrupted upload'
+          if archive.exists():
+              files = safe_zip(archive, 'ec69cfd456e9976ae3fb83f40b76f4197853b46e71d04448b4fbca351d8f7459', 539)
+          else:
+              files = safe_zip(pathlib.Path('LifeCare_V136_Consolidated.zip'), 'ae81036fb03abc5c5a5ad6892fad6e66a01e3cccd5bddf5adf8a59c07f5d5158', 537)
+              encoded = b''.join(pathlib.Path('verification/v137-source.delta.b64').read_bytes().split())
+              assert sha(encoded) == 'b37cb695a512552fe9de7d641f922bd159f30f1020224a73324182cd2b784316', 'Source delta checksum mismatch'
+              delta = json.loads(zlib.decompress(base64.b64decode(encoded, validate=True)))
+              for name, ops in delta.items():
+                  rel = pathlib.PurePosixPath(name)
+                  assert not rel.is_absolute() and '..' not in rel.parts
+                  old = files.get(name, b'')
+                  chunks = []
+                  for op in ops:
+                      if len(op) == 2:
+                          pos, size = op
+                          assert 0 <= pos <= pos + size <= len(old)
+                          chunks.append(old[pos:pos+size])
+                      else:
+                          assert len(op) == 1
+                          chunks.append(base64.b64decode(op[0], validate=True))
+                  files[name] = b''.join(chunks)
+          assert len(files) == 539
+          manifest = ''.join(name+'\0'+sha(files[name])+'\n' for name in sorted(files)).encode()
+          assert sha(manifest) == 'd3bdc5b1478cc589cd9abe5d35e2d12a0932ef7f190115a034f795c21a7cfb5d', 'V137 source manifest mismatch'
           target = pathlib.Path('verification-source')
           target.mkdir()
-          with zipfile.ZipFile(archive) as z:
-              entries = z.infolist()
-              assert len(entries) == 539
-              assert sum(e.file_size for e in entries) < 500_000_000
-              for e in entries:
-                  name = pathlib.PurePosixPath(e.filename)
-                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
-              assert z.testzip() is None
-              z.extractall(target)
+          for name, contents in files.items():
+              dest = target / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(contents)
+          print('Verified all 539 exact V137 source files against the original archive manifest.')
           PY
       - uses: actions/setup-node@v4
         with:
