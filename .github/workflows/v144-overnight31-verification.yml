@@ -1,0 +1,235 @@
+name: V144 Overnight 31 exact archive verification (synthetic only)
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths:
+      - 'LifeCare_V144_Overnight_31_Consolidated(1).zip'
+      - 'LifeCare_V144_Overnight_31_Consolidated.zip'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: V144 overnight31 ${{ matrix.scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [source, browser, production, ai, office, vision, workbook, overnight]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract exact overnight archive
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, zipfile
+          names = ['LifeCare_V144_Overnight_31_Consolidated(1).zip','LifeCare_V144_Overnight_31_Consolidated.zip']
+          existing = [pathlib.Path(n) for n in names if pathlib.Path(n).is_file()]
+          assert existing, 'Overnight archive missing'
+          expected = '411210aae5466812364e7d822965ac1d0f0b2283dcef4649607d97435eb64a8d'
+          assert all(hashlib.sha256(p.read_bytes()).hexdigest()==expected for p in existing), 'Wrong archive or mismatched ZIP'
+          target = pathlib.Path('verification-source')
+          target.mkdir()
+          with zipfile.ZipFile(existing[0]) as z:
+              entries=z.infolist()
+              assert len(entries)==588 and len(set(z.namelist()))==588
+              assert sum(e.file_size for e in entries)<500_000_000
+              for e in entries:
+                  name=pathlib.PurePosixPath(e.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+                  assert not e.is_dir()
+              assert z.testzip() is None
+              manifest=''.join(n+'\0'+hashlib.sha256(z.read(n)).hexdigest()+'\n' for n in sorted(z.namelist())).encode()
+              assert hashlib.sha256(manifest).hexdigest()=='a95d3da61ba49b03cad79b94b169fd83caefff55fcd4cd31f9919fc0db8a6f63'
+              z.extractall(target)
+          print('Verified exact 588-file Overnight 31 source archive.')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Tesseract and English OCR data
+        if: matrix.scope != 'browser'
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+      - name: Install Python document test tools
+        if: matrix.scope != 'browser'
+        working-directory: verification-source
+        run: python -m pip install -r offline/requirements-tested.txt
+      - name: Install browser test tools
+        if: matrix.scope != 'source'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium webkit
+      - name: Run independent source tests
+        if: matrix.scope == 'source'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --source-only --report source-verification-report.json
+      - name: Run independent browser tests
+        if: matrix.scope == 'browser'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --source-browser-only --report source-browser-report.json
+      - name: Run production build and synthetic integration checks
+        if: matrix.scope == 'production'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --install --database --report verification-report.json
+      - name: Build exact V144-overnight31 for real-model testing
+        if: contains(fromJSON('["ai","office","vision","workbook","overnight"]'), matrix.scope)
+        working-directory: verification-source
+        run: |
+          npm ci --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
+          python audit/ci_transformers_distribution.py
+          npm run build
+      - name: Run real image AI model smoke tests with generated artwork
+        if: matrix.scope == 'ai'
+        working-directory: verification-source
+        run: python audit/extended_model_verification.py models
+      - name: Install independent Office renderers
+        if: matrix.scope == 'office' || matrix.scope == 'overnight'
+        run: sudo apt-get update && sudo apt-get install -y libreoffice-writer libreoffice-calc poppler-utils fonts-liberation fonts-noto-cjk
+      - name: Verify actual Office and local vision interoperability
+        if: matrix.scope == 'office' || matrix.scope == 'vision'
+        working-directory: verification-source
+        run: python ../verification/v140-extra-runtime.py ${{ matrix.scope }}
+      - name: Verify large XLSX workbook in Chromium and WebKit
+        if: matrix.scope == 'workbook'
+        working-directory: verification-source
+        run: python audit/v142_large_workbook_browser.py
+      - name: Execute all 35 overnight browser audits
+        if: matrix.scope == 'overnight'
+        working-directory: verification-source
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess, sys, time, urllib.request
+          out = pathlib.Path('release-runtime-results')
+          out.mkdir(exist_ok=True)
+          files = sorted(pathlib.Path('audit').glob('v144_night*browser.py'))
+          assert len(files) == 35, 'Unexpected overnight audit count'
+          env = {**os.environ, 'LIFECARE_TEST_URL': 'http://127.0.0.1:18792'}
+          server = subprocess.Popen([sys.executable,'-m','http.server','18792','--bind','127.0.0.1','--directory','public'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          results = []
+          try:
+              for _ in range(80):
+                  if server.poll() is not None:
+                      raise RuntimeError('Local static fixture server stopped')
+                  try:
+                      with urllib.request.urlopen(env['LIFECARE_TEST_URL']+'/release.json',timeout=1) as r:
+                          assert json.load(r)['version']==144
+                          break
+                  except OSError:
+                      time.sleep(.25)
+              else:
+                  raise RuntimeError('Local static fixture server unavailable')
+              for file in files:
+                  start = time.monotonic()
+                  with (out/(file.stem+'.log')).open('w') as log:
+                      try:
+                          code = subprocess.run([sys.executable,str(file)],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=300).returncode
+                      except subprocess.TimeoutExpired:
+                          code = 124
+                  results.append({'test':file.name,'status':'PASS' if code==0 else 'FAIL','exitCode':code,'seconds':round(time.monotonic()-start,2)})
+                  print(file.name,results[-1]['status'],flush=True)
+                  (out/'overnight-browser-summary.json').write_text(json.dumps(results,indent=2)+'\n')
+          finally:
+              server.terminate()
+              try:
+                  server.wait(timeout=10)
+              except subprocess.TimeoutExpired:
+                  server.kill()
+                  server.wait()
+          assert len(results)==35 and all(x['status']=='PASS' for x in results), 'One or more overnight browser audits failed'
+          PY
+      - name: Upload extended and overnight test reports
+        if: always() && contains(fromJSON('["office","vision","workbook","overnight"]'), matrix.scope)
+        uses: actions/upload-artifact@v4
+        with:
+          name: V144-overnight31-extra-${{ matrix.scope }}
+          path: |
+            verification-source/release-runtime-results/*.json
+            verification-source/release-runtime-results/*.log
+            verification-source/release-runtime-results/*.docx
+            verification-source/release-runtime-results/*.xlsx
+            verification-source/release-runtime-results/*.pdf
+          if-no-files-found: warn
+      - name: Capture built interface for visual review
+        if: matrix.scope == 'production' && success()
+        working-directory: verification-source
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, sys, time, urllib.request
+          from playwright.sync_api import sync_playwright
+          out = pathlib.Path('visual-review')
+          out.mkdir(exist_ok=True)
+          base = 'http://127.0.0.1:8766'
+          paths = {'home':'/', 'offline':'/offline-tools/index.html',
+                   'sample-tally':'/sample-tally/index.html', 'image-ai':'/image-local/index.html',
+                   **{tool:'/studio/index.html?tool='+tool for tool in
+                      ['pdf','image','excel','word','codes','scan','files','design','text','calc']}}
+          server = subprocess.Popen([sys.executable,'audit/tally_local.py'])
+          result = []
+          try:
+              for _ in range(80):
+                  if server.poll() is not None:
+                      raise RuntimeError('Synthetic staging stopped')
+                  try:
+                      with urllib.request.urlopen(base+'/api/apps',timeout=1) as resp:
+                          if json.load(resp).get('syntheticTally') is True:
+                              break
+                  except (OSError,ValueError):
+                      pass
+                  time.sleep(.25)
+              else:
+                  raise RuntimeError('Synthetic staging unavailable')
+              with sync_playwright() as p:
+                  for engine in ('chromium','webkit'):
+                      with_browser = getattr(p,engine).launch()
+                      try:
+                          for width,height in ((390,844),(1280,900)):
+                              ctx = with_browser.new_context(viewport={'width':width,'height':height},service_workers='block')
+                              ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
+                              try:
+                                  for name,path in paths.items():
+                                      page = ctx.new_page()
+                                      response = page.goto(base+path,wait_until='domcontentloaded',timeout=30000)
+                                      assert response and response.ok, (engine,width,name)
+                                      page.wait_for_timeout(650)
+                                      size = page.evaluate('({w:document.documentElement.scrollWidth,v:document.documentElement.clientWidth})')
+                                      filename = f'{engine}-{width}-{name}.png'
+                                      page.screenshot(path=str(out/filename),full_page=True,timeout=30000,animations='disabled')
+                                      result.append({'engine':engine,'width':width,'page':name,'screenshot':filename,'overflow':size['w']>size['v']+2})
+                                      page.close()
+                              finally:
+                                  ctx.close()
+                      finally:
+                          with_browser.close()
+          finally:
+              (out/'index.json').write_text(json.dumps(result,indent=2)+'\n')
+              server.terminate()
+              try:
+                  server.wait(timeout=10)
+              except subprocess.TimeoutExpired:
+                  server.kill()
+                  server.wait()
+          assert len(result)==56, 'Incomplete screenshot collection'
+          print(f'Captured {len(result)} synthetic interface screenshots for human visual review.')
+          PY
+      - name: Upload visual review screenshots
+        if: matrix.scope == 'production' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: V144-overnight31-visual-review
+          path: verification-source/visual-review/
+          if-no-files-found: warn
+      - name: Upload actual verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: V144-overnight31-${{ matrix.scope }}-report
+          path: |
+            verification-source/*verification-report.json
+            verification-source/source-browser-report.json
+            verification-source/extended-model-report.json
+            verification-source/verification-staging.log
+            verification-source/build-reports/exceljs-browser-tests.json
+            verification-source/build-reports/v113-pdf-runtime.json
+          if-no-files-found: warn
