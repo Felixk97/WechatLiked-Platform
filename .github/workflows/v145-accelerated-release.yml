@@ -2,7 +2,7 @@ name: V145 accelerated release gate (synthetic only)
 on:
   push:
     branches: [v134-archive-verification]
-    paths: [verification/v145-source.delta.b64]
+    paths: [verification/v145-source.delta.b64, .github/workflows/v145-accelerated-release.yml]
 permissions:
   contents: read
 jobs:
@@ -57,7 +57,7 @@ jobs:
                       chunks.append(base64.b64decode(op[0],validate=True))
               path.parent.mkdir(parents=True,exist_ok=True)
               path.write_bytes(b''.join(chunks))
-          files=sorted(p for p in target.rglob('*') if p.is_file())
+          files=sorted((p for p in target.rglob('*') if p.is_file()), key=lambda p: p.relative_to(target).as_posix())
           manifest=''.join(p.relative_to(target).as_posix()+'\0'+hashlib.sha256(p.read_bytes()).hexdigest()+'\n' for p in files).encode()
           assert len(files)==589 and hashlib.sha256(manifest).hexdigest()=='00551e5f91b9f61b99e1a015780e364311c2ee2b93111e6c06765c4e7bfe4067'
           print('Verified all 589 exact V145 files.')
@@ -89,7 +89,7 @@ jobs:
           npm ci --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
           python audit/ci_transformers_distribution.py
           npm run build
-      - name: Actual two-row and offline recognition
+      - name: Actual two-row local recognition with network restrictions
         if: matrix.scope == 'vision'
         working-directory: verification-source
         run: python ../verification/v140-extra-runtime.py vision
