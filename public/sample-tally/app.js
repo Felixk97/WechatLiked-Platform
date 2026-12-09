@@ -163,7 +163,7 @@ async function toggleCam() {
   const token=++cameraVersion;
   const stop=async active=>{try{await active?.stop()}catch{}try{active?.clear()}catch{}};
   if (scanner) { const active=scanner;scanner=null;await stop(active);$('#camBtn').textContent='Start camera';$('#torch').hidden=true;try{await wl?.release()}catch{}wl=null;return; }
-  if(!role||!batch||archived||document.hidden||cur!=='scan')return;
+  if(!role||!batch||archived||document.hidden||cur!=='scan'||!$('#reg').hidden||regCamera)return;
   let active;
   try {
     if(!navigator.mediaDevices?.getUserMedia||!window.Html5Qrcode)throw Error('Camera requires HTTPS and scanner library');
@@ -182,7 +182,7 @@ async function toggleCam() {
 }
 
 function showTab(t) {
-  window.scrollTo(0, 0); if(t!=='scan')clearUnknownChoice();cur = t;
+  window.scrollTo(0, 0); if(regContext)closeReg(); if(t!=='scan')clearUnknownChoice();cur = t;
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   ['scan', 'pending', 'done', 'stats', 'setup'].forEach(id => $('#' + id).hidden = id !== t);
   if(t!=='stats')clearOverview();
@@ -498,10 +498,30 @@ $('#exa').onclick = $('#exa2').onclick = exportAll;
 $('#ex1').onclick = () => download('missing.csv', [['name', 'barcode', 'original_barcode', 'list', 'remark'], ...people.filter(p => !p.received_at&&!p.absent).map(p => [p.name, p.barcode, p.was || '', labels[batch] || batch, notes[batch] || ''])]);
 
 // ---- register / update a barcode by scanning ----
-let regBc = '', regContext=null, regSaving=false;
+let regBc = '', regContext=null, regSaving=false, regCamera=null;
+function stopRegCamera(){const state=regCamera;if(!state)return Promise.resolve();state.cancelled=true;$('#regCamBtn').disabled=true;$('#regCamBtn').textContent='Stopping camera…';return state.done||Promise.resolve();}
+async function toggleRegCamera(){
+ if(regCamera){await cancelRegCamera();return;}
+ if(!regContext?.person||regSaving||!sameReg()||document.hidden)return;
+ const state={context:regContext,cancelled:false,active:null,done:null};regCamera=state;
+ const button=$('#regCamBtn'),status=$('#regCamStatus'),region=$('#regCam');button.textContent='Stop camera';status.textContent='Starting camera…';region.hidden=false;$('#regNew').blur();
+ const valid=()=>regCamera===state&&!state.cancelled&&regContext===state.context&&!document.hidden&&!$('#reg').hidden&&manager()&&batch===state.context.event&&code===state.context.credential&&generation===state.context.generation&&v===state.context.version;
+ let finish;const finished=new Promise(resolve=>{finish=resolve});state.finish=finish;
+ state.done=(async()=>{try{
+  if(scanner)await toggleCam();if(!valid())return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.Html5Qrcode)throw Error('Camera requires HTTPS and scanner library');
+  const active=new Html5Qrcode('regCam',{verbose:false,experimentalFeatures:{useBarCodeDetectorIfSupported:false}});state.active=active;
+  const config={fps:12,qrbox:(w,h)=>({width:Math.max(50,Math.floor(w*.85)),height:Math.max(50,Math.floor(Math.min(h*.6,180)))})};
+  const onCode=t=>{if(!valid())return;const bc=String(t).trim();if(!bc||bc.length>200)return;$('#regNew').value=bc;status.textContent='Barcode detected. Review and save.';state.cancelled=true;finish();};
+  try{await active.start({facingMode:{ideal:'environment'}},config,onCode,()=>{})}catch(first){if(!valid())return;const cameras=await Html5Qrcode.getCameras();const rear=cameras.find(c=>/back|rear|environment/i.test(c.label))||cameras[cameras.length-1];if(!rear)throw first;if(!valid())return;await active.start(rear.id,config,onCode,()=>{})}
+  if(!valid())return;status.textContent='Point the camera at the new barcode.';await finished;
+ }catch(e){if(valid())status.textContent='Camera unavailable. Allow camera access or enter the barcode manually.';}
+ finally{try{await state.active?.stop()}catch{}try{state.active?.clear()}catch{}if(regCamera===state){regCamera=null;region.hidden=true;button.disabled=false;button.textContent='Scan with camera';if(status.textContent==='Starting camera…'||status.textContent==='Point the camera at the new barcode.')status.textContent='';}}})();
+}
+function cancelRegCamera(){if(regCamera){regCamera.cancelled=true;regCamera.finish?.();}return stopRegCamera();}
 function canEditBarcode(){return manager()&&!archived&&!busy&&!scanBusy&&!!batch&&!!generation&&typeof v==='string'&&!queueJob&&!queue.some(q=>q.l===batch)&&!blocked.some(q=>q.l===batch);}
 function sameReg(){return regContext&&regContext.event===batch&&regContext.credential===code&&regContext.generation===generation&&regContext.version===v&&canEditBarcode();}
-function closeReg(){regContext=null;regBc='';$('#reg').hidden=true;$('#regNew').value='';$('#regq').value='';$('#regl').replaceChildren();$('#regPerson').textContent='';$('#regbc').textContent='';}
+function closeReg(){cancelRegCamera();$('#regCamStatus').textContent='';regContext=null;regBc='';$('#reg').hidden=true;$('#regNew').value='';$('#regq').value='';$('#regl').replaceChildren();$('#regPerson').textContent='';$('#regbc').textContent='';}
 function renderReg() {
   const q = $('#regq').value.trim(), c = people.filter(p => !p.absent && hit(p, q)).sort((a, b) => (a.barcode ? 1 : 0) - (b.barcode ? 1 : 0));
   const add = q.length >= 2 ? `<li data-add="1" style="cursor:pointer;color:var(--ac)">➕ Add “${esc(q)}” as a new person</li>` : '';
@@ -514,7 +534,7 @@ function beginReg(person=null){
  regContext={event:batch,credential:code,generation,version:v,person};
  $('#regSave').hidden=!person;$('#regDirect').hidden=!person;$('#regSearch').hidden=!!person;$('#reg').hidden=false;
  $('#regTitle').textContent=person?(person.barcode?'Replace barcode':'Register barcode'):'New barcode. Who is it for?';
- $('#regrcv').checked=!person;$('#regrcv').disabled=!!person?.received_at;
+ $('#regrcv').checked=true;$('#regrcv').disabled=!!person?.received_at;
  if(person?.received_at)$('#regrcv').checked=true;
  $('#regHint').textContent=person?.received_at?'The existing received timestamp and device will be preserved.':'Only mark received if the sample is actually present.';
  return true;
@@ -523,10 +543,11 @@ function openReg(bc){if(!beginReg())return false;regBc=bc;$('#regbc').textConten
 function openDirectReg(id){const p=people.find(p=>p.id===id&&!p.absent);if(!p||!beginReg({...p}))return;$('#regPerson').textContent=p.name+' · '+(p.barcode||'No barcode yet');$('#regNew').value='';setTimeout(()=>$('#regNew').focus(),80);}
 async function saveBarcode(body,message){
  if(regSaving)return;
+ if(regCamera){await cancelRegCamera();}
  if(!sameReg()){closeReg();flash('err','Event or access changed. Refresh and review the barcode again.');load();return;}
  const next=String(body.barcode||'').trim();if(!next||next.length>200){flash('err','Enter a barcode of 1–200 characters');return;}
  if(people.some(p=>p.barcode===next||p.was===next)){flash('err','Barcode already assigned or reserved as an original barcode');return;}
- if(!confirm(message))return;
+ if(!confirm(message+(body.markReceived?' Also mark the sample as received.':'')))return;
  const context=regContext;regSaving=true;$('#regSave').disabled=$('#regx').disabled=true;
  try{
   const r=await api('assign',{...body,barcode:next,expectedVersion:context.version,generation:context.generation,device:dev,t:Date.now()},context.event);
@@ -535,6 +556,9 @@ async function saveBarcode(body,message){
  }catch(err){if(regContext===context){closeReg();flash('err',err.message+' — refresh to confirm the current barcode before retrying.');load();}}
  finally{regSaving=false;$('#regSave').disabled=$('#regx').disabled=false;}
 }
+$('#regCamBtn').onclick=toggleRegCamera;
+window.addEventListener('pagehide',cancelRegCamera);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelRegCamera();});
 $('#regq').oninput=renderReg;
 $('#regx').onclick=()=>{if(!regSaving)closeReg();};
 $('#regSave').onclick=()=>{const p=regContext?.person;if(!p)return;const barcode=$('#regNew').value.trim();saveBarcode({barcode,id:p.id,from:p.barcode||undefined,markReceived:$('#regrcv').checked},(p.barcode?'Replace '+p.barcode:'Register barcode')+' with '+barcode+' for '+p.name+'?');};

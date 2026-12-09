@@ -72,7 +72,7 @@ nav button{font-size:12px!important;padding:4px 1px!important}
 #reg{position:fixed;inset:0;z-index:30;background:rgba(14,42,51,.55);display:flex;align-items:flex-end;justify-content:center}
 #reg .card{width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;margin:0}
 .fc2{font:800 24px ui-monospace,Menlo,monospace;margin:4px 0 10px;word-break:break-all}
-header>div{min-width:0} #cam video{width:100%;object-fit:cover} .row{flex-wrap:wrap} .row input[type=text]{flex:1;min-width:120px} li{overflow-wrap:anywhere} nav button{min-width:0} #st{overflow-wrap:anywhere} .muted{font-size:13px;color:var(--mu)} #queuePanel{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:400px){.rv{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.btn{padding:10px 13px} .logo{height:28px} }
+header>div{min-width:0} #cam video,#regCam video{width:100%;object-fit:cover}#regCam{margin:8px 0;max-width:440px} .row{flex-wrap:wrap} .row input[type=text]{flex:1;min-width:120px} li{overflow-wrap:anywhere} nav button{min-width:0} #st{overflow-wrap:anywhere} .muted{font-size:13px;color:var(--mu)} #queuePanel{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:400px){.rv{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.btn{padding:10px 13px} .logo{height:28px} }
 .participant-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}.participant-actions .btn{font-size:12px;padding:8px 10px;min-height:40px}#regNew{margin:6px 0 12px} @media(max-width:420px){#l1 li,#l2 li{flex-wrap:wrap}.participant-actions{width:100%;justify-content:flex-end}}
 
 /* Event chart: native progress elements, no external chart libraries. */
@@ -236,7 +236,7 @@ main>section{scroll-margin-top:100px}
 </section>
 <div id="reg" hidden><div class="card">
 <h3 id="regTitle">New barcode. Who is it for?</h3>
-<div id="regDirect" hidden><p id="regPerson"></p><label for="regNew">New barcode (type or scan with hardware scanner)</label><input id="regNew" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div id="regDirect" hidden><p id="regPerson"></p><label for="regNew">New barcode</label><input id="regNew" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type or scan barcode"><div class="row"><button type="button" class="btn alt" id="regCamBtn">Scan with camera</button></div><div id="regCam" hidden></div><p id="regCamStatus" class="muted" role="status" aria-live="polite"></p></div>
 <div id="regSearch"><div id="regbc" class="fc2"></div><input type="search" id="regq" placeholder="Type part of the name" autocomplete="off"><ul id="regl"></ul></div><p id="regHint" class="muted"></p>
 <label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="regrcv" checked> Also mark the sample as received</label>
 <div class="row"><button class="btn" id="regSave" type="button" hidden>Save barcode</button><button class="btn alt" id="regx">Cancel</button></div>
