@@ -1,0 +1,104 @@
+name: Prepare isolated V145 Netlify source branch
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths: [.github/workflows/v145-prepare-netlify-branch.yml]
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct and verify exact V145 source
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, zipfile, base64, json, zlib
+          names = ['LifeCare_V144_Overnight_31_Consolidated(1).zip','LifeCare_V144_Overnight_31_Consolidated.zip']
+          existing = [pathlib.Path(n) for n in names if pathlib.Path(n).is_file()]
+          assert existing, 'Overnight archive missing'
+          expected = '411210aae5466812364e7d822965ac1d0f0b2283dcef4649607d97435eb64a8d'
+          assert all(hashlib.sha256(p.read_bytes()).hexdigest()==expected for p in existing), 'Wrong archive or mismatched ZIP'
+          target = pathlib.Path('verification-source')
+          target.mkdir()
+          with zipfile.ZipFile(existing[0]) as z:
+              entries=z.infolist()
+              assert len(entries)==588 and len(set(z.namelist()))==588
+              assert sum(e.file_size for e in entries)<500_000_000
+              for e in entries:
+                  name=pathlib.PurePosixPath(e.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+                  assert not e.is_dir()
+              assert z.testzip() is None
+              manifest=''.join(n+'\0'+hashlib.sha256(z.read(n)).hexdigest()+'\n' for n in sorted(z.namelist())).encode()
+              assert hashlib.sha256(manifest).hexdigest()=='a95d3da61ba49b03cad79b94b169fd83caefff55fcd4cd31f9919fc0db8a6f63'
+              z.extractall(target)
+          delta = b''.join(pathlib.Path('verification/v145-source.delta.b64').read_bytes().split())
+          assert hashlib.sha256(delta).hexdigest()=='2cefb40c0ebc8865d2bb822323115308e9b2272908fda67d0409e6b44fb1f78b'
+          for name, ops in json.loads(zlib.decompress(base64.b64decode(delta,validate=True))).items():
+              relative=pathlib.PurePosixPath(name)
+              assert not relative.is_absolute() and '..' not in relative.parts
+              path=target/relative
+              previous=path.read_bytes() if path.exists() else b''
+              chunks=[]
+              for op in ops:
+                  if len(op)==2:
+                      pos,size=op
+                      assert 0<=pos<=pos+size<=len(previous)
+                      chunks.append(previous[pos:pos+size])
+                  else:
+                      assert len(op)==1
+                      chunks.append(base64.b64decode(op[0],validate=True))
+              path.parent.mkdir(parents=True,exist_ok=True)
+              path.write_bytes(b''.join(chunks))
+          files=sorted((p for p in target.rglob('*') if p.is_file()), key=lambda p: p.relative_to(target).as_posix())
+          manifest=''.join(p.relative_to(target).as_posix()+'\0'+hashlib.sha256(p.read_bytes()).hexdigest()+'\n' for p in files).encode()
+          assert len(files)==589 and hashlib.sha256(manifest).hexdigest()=='00551e5f91b9f61b99e1a015780e364311c2ee2b93111e6c06765c4e7bfe4067'
+          print('Verified all 589 exact V145 files.')
+          PY
+      - name: Verify opt-in preview configuration
+        run: |
+          python3 - <<'PY'
+          import pathlib, tomllib, subprocess, os
+          root=pathlib.Path('verification-source')
+          conf=root/'netlify.toml'
+          old=conf.read_text()
+          guard='  # Verification branch only: skip automatic Netlify builds.\n  ignore = "exit 0"\n'
+          replacement='  # Explicit opt-in for a separate synthetic-only preview site.\n  ignore = "test \\"$LC_ALLOW_ISOLATED_PREVIEW\\" != yes"\n'
+          assert old.count(guard)==1
+          new=old.replace(guard,replacement)
+          original=tomllib.loads(old)
+          preview=tomllib.loads(new)
+          assert original['build'].pop('ignore')=='exit 0'
+          cmd=preview['build'].pop('ignore')
+          assert original==preview
+          for val,expected in [('',0),('no',0),('yes',1)]:
+              assert subprocess.run(['sh','-c',cmd],env={**os.environ,'LC_ALLOW_ISOLATED_PREVIEW':val}).returncode==expected
+          conf.write_text(new)
+          (root/'.github/workflows/verification.yml').unlink()
+          files=[p for p in root.rglob('*') if p.is_file()]
+          assert len(files)==588
+          assert not any(any(x in ('.git','node_modules','.netlify') or x.startswith('.env') for x in p.relative_to(root).parts) for p in files)
+          print('Verified 588-file preview tree; build requires explicit opt-in.')
+          PY
+      - name: Publish new isolated source branch without touching main
+        run: |
+          set -euo pipefail
+          dest=lifecare-v145-netlify-preview
+          existing=$(git ls-remote --heads origin "refs/heads/$dest")
+          if [ -n "$existing" ]; then
+            echo "Branch already exists. Refusing to overwrite."
+            exit 1
+          fi
+          export GIT_INDEX_FILE="$RUNNER_TEMP/v145-preview-index"
+          src="$GITHUB_WORKSPACE/verification-source"
+          git -C "$src" --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$src" add -A -- .
+          tree=$(git write-tree)
+          test "$(git ls-tree -r --name-only "$tree" | wc -l)" -eq 588
+          test "$tree" = "604298d675574a5afad4e34d00f18d2becd444cb"
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          commit=$(printf '%s\n' 'V145 isolated Netlify preview source; explicit build opt-in required' | git commit-tree "$tree")
+          git push origin "$commit:refs/heads/$dest"
+          echo "Published source commit $commit; no Netlify deployment or secrets configured."
