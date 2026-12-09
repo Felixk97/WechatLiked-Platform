@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {moveLayerStack} from '../public/studio/design-core.mjs';
+import {removeIsolatedMaskSpecks} from '../public/image-local/refine-core.mjs';
+import {duplicateWorkingSheet} from '../public/studio/report-workbook.mjs';
+test('group stack order is stable and locked group rejects atomically',()=>{const layers=[{id:'a',group:'g'},{id:'b'},{id:'c',group:'g'},{id:'d'}];assert.deepEqual(moveLayerStack(layers,'a',true).map(l=>l.id),['b','d','a','c']);assert.deepEqual(moveLayerStack(layers,'c',false).map(l=>l.id),['a','c','b','d']);assert.deepEqual(layers.map(l=>l.id),['a','b','c','d']);assert.throws(()=>moveLayerStack(layers.map(l=>l.id==='c'?{...l,locked:true}:l),'a',true));});
+test('isolated mask specks removed without damaging clusters or edges',()=>{const a=new Uint8ClampedArray(49);a[0]=255;a[24]=255;a[39]=255;a[40]=255;const p=removeIsolatedMaskSpecks(a,7,7);assert.equal(p.count,1);assert.equal(p.mask[24],0);assert.equal(a[24],255);assert.equal(p.mask[0],255);assert.equal(p.mask[39],255);assert.throws(()=>removeIsolatedMaskSpecks(a,4,4));});
+test('duplicating a sheet copies its matching rule independently',()=>{const state={rows:[['10']],formulas:new Map(),formats:new Map(),widths:new Map(),liveMatchRule:{address:'A1',rule:'gt',target:'5',fill:'#ffee11'}};const copy=duplicateWorkingSheet(new Map([['A',state]]),'A').state;assert.deepEqual(copy.liveMatchRule,state.liveMatchRule);copy.liveMatchRule.target='20';assert.equal(state.liveMatchRule.target,'5');});

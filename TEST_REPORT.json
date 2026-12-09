@@ -1,0 +1,29 @@
+{
+  "version": 145,
+  "scope": "Local source regression; real vision retest pending",
+  "productionApproved": false,
+  "previousCloudBaseline": {
+    "run": 48194853982,
+    "jobsPassed": 7,
+    "jobsTotal": 8,
+    "vision": "FAIL",
+    "diagnosticRun": 48230911480
+  },
+  "checks": {
+    "javascript": {
+      "status": "PASS",
+      "passed": 1103
+    },
+    "python": {
+      "status": "PASS",
+      "passed": 77
+    },
+    "syntax": {
+      "status": "PASS",
+      "files": 299
+    },
+    "realVision": {
+      "status": "NOT RUN"
+    }
+  }
+}

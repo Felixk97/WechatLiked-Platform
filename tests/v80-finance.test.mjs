@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';import {annualTax,taxBeforeRebates,reliefs,pcbEstimate,payrollEstimate,netPay,amount} from '../finance/engine.mjs';
+for(const [income,tax] of [[0,0],[5000,0],[20000,150],[35000,600],[50000,1500],[70000,3700],[100000,9400],[400000,84400],[600000,136400],[2000000,528400],[2100000,558400]])test('resident rate '+income,()=>assert.equal(taxBeforeRebates(income),tax));
+test('rebate threshold and spouse',()=>{assert.equal(annualTax(44000,9000).net,200);assert.equal(annualTax(44001,9000).net,600.06);assert.equal(annualTax(44000,9000,true).net,0);});
+test('zakat never produces negative tax',()=>assert.equal(annualTax(50000,9000,false,9999).net,0));
+test('automatic self relief',()=>assert.equal(reliefs(2026).total,9000));
+test('combined medical and parent caps',()=>assert.equal(reliefs(2026,{serious:10000,vaccination:2000,dental:3000,learning:10000,parentCare:8000,parentCheck:1000}).total,27000));
+test('learning disability year cap',()=>{assert.equal(reliefs(2025,{learning:10000}).total,15000);assert.equal(reliefs(2026,{learning:10000}).total,19000);});
+test('tourism year cap',()=>{assert.equal(reliefs(2025,{tourism:5000}).total,9000);assert.equal(reliefs(2026,{tourism:5000}).total,10000);});
+test('home band and education caps',()=>{assert.equal(reliefs(2026,{homeInterest:9000,education:6000,upskill:2000},'high').total,21000);assert.equal(reliefs(2026,{homeInterest:9000}).total,9000);});
+test('separate EPF and life cap',()=>assert.equal(reliefs(2026,{epf:10000,life:5000}).total,16000));
+test('PCB annual forecast Jan salary and bonus',()=>{const p=pcbEstimate({regular:5000,additional:5000,epfNormal:550});assert.equal(p.forecast,65000);assert.equal(p.normal,110);assert.equal(p.additional,400);assert.equal(p.total,510);});
+test('December with YTD and bonus',()=>{const p=pcbEstimate({month:12,ytd:55000,regular:5000,additional:5000,epfYtd:4000,pcbYtd:1210});assert.equal(p.normal,110);assert.equal(p.additional,400);});
+test('PCB prior overpayment and zero floor',()=>assert.equal(pcbEstimate({month:12,regular:2000,pcbYtd:1000}).total,0));
+test('contribution guide capped at 6000',()=>assert.deepEqual(payrollEstimate({regular:10000,lindung:true}),{epf:1100,socso:30,eis:12,lindung:45}));
+test('take home with actual deductions',()=>assert.equal(netPay(5000,[550,24.75,9.9,100]),4315.35));
+test('invalid data rejected',()=>{assert.throws(()=>amount(-1));assert.throws(()=>amount(Infinity));assert.throws(()=>reliefs(2027));assert.throws(()=>pcbEstimate({month:13}));});
+test('self-contained hash matches and network disabled',()=>{const s=readFileSync(new URL('../public/finance/index.html',import.meta.url),'utf8');const script=s.match(/<script>([\s\S]*?)<\/script>/)[1];assert.ok(s.includes('sha256-'+createHash('sha256').update(script).digest('base64')));assert.ok(s.includes("connect-src 'none'"));assert.doesNotMatch(script,/\b(fetch|XMLHttpRequest|localStorage|sessionStorage|indexedDB|sendBeacon|WebSocket)\b/);});

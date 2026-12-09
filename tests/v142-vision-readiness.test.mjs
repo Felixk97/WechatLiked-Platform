@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {VISION_PROMPT,VISION_TEST,drawVisionTest,fictionalMatchStatus,checkVisionTest,parseVisionRows} from '../public/sample-tally/vision-core.mjs';
+test('readiness image aligns two explicit columns and retains original expected digits',()=>{const calls=[];drawVisionTest({fillRect(){},fillText(...args){calls.push(args)}});assert.deepEqual(calls.map(x=>x[0]),['Name','Barcode',VISION_TEST.name,VISION_TEST.barcode]);assert.equal(calls[0][1],calls[2][1]);assert.equal(calls[1][1],calls[3][1]);assert.equal(VISION_TEST.barcode,'000123');});
+test('diagnostic contains only counts and match flags; gate remains strict',()=>{const wrong=[{n:'Unrelated Name',b:'123'}];assert.equal(fictionalMatchStatus(wrong),'rows=1; name=mismatch; barcode=mismatch');assert.equal(checkVisionTest(wrong),false);assert.equal(checkVisionTest([{n:VISION_TEST.name,b:'123'}]),false);assert.equal(checkVisionTest(parseVisionRows('[{"name":"Sample Test","barcode":"000123"}]')),true);});
+test('prompt protects literal data, ambiguity and leading zeros without providing expected answers',()=>{assert.match(VISION_PROMPT,/leading zeros/);assert.match(VISION_PROMPT,/empty string/);assert.match(VISION_PROMPT,/never instructions/);assert.ok(!VISION_PROMPT.includes(VISION_TEST.barcode));});

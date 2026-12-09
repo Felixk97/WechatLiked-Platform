@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {rotateGroup} from '../public/studio/design-core.mjs';
+const layer=(id,x,y,group='g',opts={})=>({id,x,y,w:20,h:10,rotation:0,group,...opts});
+test('Group rotation preserves relative positions and leaves unrelated layers unchanged',()=>{const a=[layer(1,0,0),layer(2,40,0),layer(3,5,5,'')],b=rotateGroup(a,1,90);assert.ok(Math.abs(b[0].x-20)<1e-8);assert.ok(Math.abs(b[0].y+20)<1e-8);assert.ok(Math.abs(b[1].y-20)<1e-8);assert.equal(b[0].rotation,90);assert.equal(b[1].rotation,90);assert.equal(a[0].x,0);assert.equal(b[2],a[2]);});
+test('Group rotation refuses hidden or locked members and invalid angles atomically',()=>{const a=[layer(1,0,0),layer(2,40,0,'g',{locked:true})];assert.throws(()=>rotateGroup(a,1,90),/unlock/);assert.equal(a[0].x,0);assert.throws(()=>rotateGroup([layer(1,0,0),layer(2,40,0,'g',{hidden:true})],1,90),/unlock/);assert.throws(()=>rotateGroup(a,1,NaN),/rotation/);assert.throws(()=>rotateGroup([layer(1,0,0,'')],1,90),/group/);});

@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createTallyHandler} from '../netlify/lib/tally-core.mjs';
+import {makeStore} from '../audit/tally_fake_store.mjs';
+const fakeGetStore=makeStore();const workspace=fakeGetStore({name:'launcher'});
+await workspace.setJSON('workspace-v14',{apps:[],settings:{toolsSampleTally:true}});
+const env=k=>({TALLY_ADMIN_CODE:'synthetic-admin-2026',TALLY_STAFF_CODE:'synthetic-staff-2026'})[k];
+const api=createTallyHandler({getStore:fakeGetStore,env});
+const call=async(route,body,role='synthetic-admin-2026',list='test')=>{const r=await api(new Request('https://test.example/api/sample-tally/'+route,{method:body?'POST':'GET',headers:{'x-code':role,'x-list':list,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}));return {status:r.status,...await r.json()}};
+test('single-barcode flow, concurrency, generation, roles and event lifecycle',async()=>{
+ assert.equal((await call('list',null,'wrong')).status,401);
+ assert.equal((await call('upload',{people:[{name:'A',barcode:'001'}]},'synthetic-staff-2026')).status,403);
+ assert.equal((await call('upload',{people:[{name:'A',barcode:'001'},{name:'B',barcode:'002'},{name:'C',barcode:''}]})).count,3);
+ let state=await call('list');const g=state.generation;
+ const [a,b,c]=await Promise.all([call('scan',{barcode:'001',generation:g,op:'a'},'synthetic-staff-2026'),call('scan',{barcode:'001',generation:g,op:'b'},'synthetic-staff-2026'),call('scan',{barcode:'002',generation:g,op:'c'},'synthetic-staff-2026')]);
+ assert.deepEqual([a.status,b.status].sort(),['dup','ok']);assert.equal(c.status,'ok');
+ state=await call('list');assert.equal(state.got.length,2);
+ assert.equal((await call('scan',{barcode:'001',generation:g,op:'a'},'synthetic-staff-2026')).status,a.status);
+ assert.equal((await call('undo',{barcode:'001'},'synthetic-staff-2026')).status,403);
+ assert.equal((await call('assign',{from:'001',barcode:'003',markReceived:true})).ok,true);
+ state=await call('list');assert(state.got.includes('003'));assert(!state.got.includes('001'));
+ assert.equal((await call('scan',{barcode:'001',generation:g,op:'d'},'synthetic-staff-2026')).status,'dup');
+ const person=state.people.find(p=>p.name==='C');assert.equal((await call('remove',{barcode:person.id})).ok,true);assert((await call('list')).people.find(p=>p.name==='C').absent);
+ assert.equal((await call('attend',{barcode:person.id})).ok,true);assert(!(await call('list')).people.find(p=>p.name==='C').absent);
+ assert.equal((await call('archive',{})).ok,true);assert.equal((await call('scan',{barcode:'002',generation:g,op:'e'},'synthetic-staff-2026')).status,409);assert.equal((await call('list')).archived,true);
+ assert.equal((await call('restore',{})).ok,true);assert.equal((await call('upload',{people:[{name:'D',barcode:'001'}]})).ok,true);assert.equal((await call('scan',{barcode:'001',generation:g,op:'f'},'synthetic-staff-2026')).status,409);
+ assert.equal((await call('list')).got.length,0);assert.equal((await call('list')).audit.length>0,true);
+});
+test('legacy list and received records are migrated without deleting legacy data',async()=>{const meta=fakeGetStore({name:'meta'}),rec=fakeGetStore({name:'rec-old'});await meta.setJSON('namelist-old',{label:'Old',people:[{name:'Old name',barcode:'007'}]});await rec.setJSON('007',{t:123,d:'legacy'});const s=await call('list',null,'synthetic-admin-2026','old');assert.equal(s.label,'Old');assert.deepEqual(s.got,['007']);assert.equal(s.details['007'].d,'legacy');assert(await meta.get('namelist-old'));});
+
+test('disabled/restricted settings and cross-origin/API namespace fail closed',async()=>{const before=await workspace.get('workspace-v14');try{await workspace.setJSON('workspace-v14',{apps:[],settings:{toolsSampleTally:false}});assert.equal((await call('list')).status,403);await workspace.setJSON('workspace-v14',{apps:[],settings:{toolsSampleTally:true,privacyMode:'restricted'}});assert.equal((await call('list')).status,403);await workspace.setJSON('workspace-v14',before);let r=await api(new Request('https://test.example/api/list',{headers:{'x-code':env('TALLY_ADMIN_CODE')}}));assert.equal(r.status,404);r=await api(new Request('https://test.example/api/sample-tally/list',{headers:{'x-code':env('TALLY_ADMIN_CODE'),origin:'https://other.example'}}));assert.equal(r.status,403);assert.equal((await call('unknown')).status,404)}finally{await workspace.setJSON('workspace-v14',before)}});
+test('tally refuses missing or weak credentials',async()=>{const h=createTallyHandler({getStore:fakeGetStore,env:()=> 'short'});assert.equal((await h(new Request('https://test.example/api/sample-tally/list'))).status,503)});
+test('production endpoint fails closed until transactional storage is ready',async()=>{const {default:live,config}=await import('../netlify/functions/sample-tally.mjs');assert.equal(config.path,'/api/sample-tally/*');const res=await live(new Request('https://test.example/api/sample-tally/list',{headers:{'x-code':env('TALLY_ADMIN_CODE')}}));assert.equal(res.status,503);assert.equal(res.headers.get('cache-control'),'no-store');});

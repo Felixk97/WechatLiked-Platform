@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {prepareWithRetry} from '../public/image-local/model-retry.mjs';
+test('transient model download gets bounded retries',async()=>{let n=0,p=[];assert.equal(await prepareWithRetry(async()=>{if(++n<3)throw Error('Failed to fetch');return 'ready'},m=>p.push(m),async()=>{}),'ready');assert.equal(n,3);assert.equal(p.length,2)});
+test('non-network errors and persistent connection failure stop',async()=>{let n=0;await assert.rejects(prepareWithRetry(async()=>{n++;throw Error('unsupported tensor')},()=>{},async()=>{}));assert.equal(n,1);n=0;await assert.rejects(prepareWithRetry(async()=>{n++;throw Error('network error')},()=>{},async()=>{}));assert.equal(n,3)});

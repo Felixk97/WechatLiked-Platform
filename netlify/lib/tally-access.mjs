@@ -1,0 +1,127 @@
+// Shared access rules. The persistent adapter commits isolated snapshots atomically.
+import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { mutate } from './tally-core.mjs';
+import { readJson } from './body.mjs';
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const clean=(s,n=100)=>String(s??'').trim().slice(0,n);
+const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});
+const err=(message,status=400)=>reply({error:message},status);
+const fresh=()=>({v:randomUUID(),generation:randomUUID(),people:[],got:{},events:[],audit:[],ops:{},label:'',note:'',archived:false,archivedAt:null});
+const HISTORY_LIMIT=10000;
+const publicEvent=(id,s)=>({name:id,label:s.label,note:s.note,count:s.people.length,archived:s.archived,archivedAt:s.archivedAt??null,version:s.v});
+export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,state={users:[],events:[],operations:[]}}={}){
+ if(typeof adminCode!=='string'||adminCode.length<16)throw Error('Configure synthetic admin code');
+ const adminHash=hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
+ const master={id:'master',name:'Master admin',role:'admin',expires:null};
+ const can=(a,e)=>a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id);
+ const issue=(data)=>{const token=randomBytes(32).toString('base64url'),u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
+ const record=(s,a,route,detail='')=>{s.audit.push({t:clock(),action:route,d:a.name,actor:a.id,detail});s.audit=s.audit.slice(-3000)};
+ const handle=async req=>{
+  try{
+   const url=new URL(req.url);if(!url.pathname.startsWith('/api/sample-tally/'))return err('Not found',404);
+   if(req.headers.get('origin')&&req.headers.get('origin')!==url.origin)return err('Forbidden',403);
+   const route=url.pathname.slice('/api/sample-tally/'.length),method=req.method;
+   if(!['GET','POST'].includes(method))return err('Method not allowed',405);
+   // Synthetic staging is invitation-only. No identity or credentials are exposed.
+   if(route==='auth-mode')return method==='GET'?reply({requireMfa:false}):err('Method not allowed',405);
+   const code=req.headers.get('x-code')||'';if(code.length>256)return err('Invalid access code',401);
+   const digest=hash(code);const a=timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest);
+   if(!a||a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired, revoked or invalid. Ask your PIC/admin for access.',401);
+   let b={};if(method==='POST'){try{b=await readJson(req,2000000)}catch(e){return err('Invalid or oversized request',e.tooLarge?413:400)}}
+   // No await from here through mutation/commit: all operations serialize in this one Node process.
+   if(a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired or revoked',401);
+   const id=req.headers.get('x-list')||'',event=events.get(id),allowed=event&&can(a,event);
+   if(route==='session'&&method==='GET')return reply({role:a.role,name:a.name,expires:a.expires,event:a.event||null});
+   if(route==='batches'&&method==='GET')return reply({role:a.role,batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>publicEvent(k,e.state))});
+   if(route==='event-overview'&&method==='GET'){
+    if(a.role==='staff')return err('Event manager required',403);
+    const items=[];
+    for(const [key,e] of events){if(!can(a,e))continue;const s=e.state;let received=0,missing=0,absent=0,unregistered=0;
+     for(const p of s.people){if(p.barcode&&Object.hasOwn(s.got,'b:'+encodeURIComponent(p.barcode)))received++;else if(p.absent)absent++;else{missing++;if(!p.barcode)unregistered++;}}
+     items.push({id:key,label:s.label,archived:!!s.archived,version:s.v,total:s.people.length,received,missing,absent,unregistered});
+    }
+    return reply({asOf:clock(),items});
+   }
+   if(route==='issue-pic'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    const name=clean(b.name);if(!name)return err('PIC name required');
+    return reply(issue({name,role:'pic',expires:clock()+30*86400000}));
+   }
+   if(route==='access-list'&&method==='GET'&&a.role==='staff')return err('Not authorized',403);
+   if(route==='access-list'&&method==='GET')return reply({accounts:[...users.values()].filter(u=>a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)).map(({id,name,role,event,expires,revoked})=>({id,name,role,event,expires,revoked:!!revoked}))});
+   if(route==='renew-pic'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    const u=[...users.values()].find(x=>x.id===b.id);if(!u||u.role!=='pic'||u.revoked)return err('PIC is unavailable; issue new access if revoked',409);
+    u.expires=clock()+30*86400000;return reply({ok:true,expires:u.expires});
+   }
+   if(route==='revoke'&&method==='POST'){
+    const u=[...users.values()].find(x=>x.id===b.id);if(!u||!(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)))return err('Not authorized',403);
+    u.revoked=true;if(u.role==='pic')for(const x of users.values())if(x.issuer===u.id)x.revoked=true;return reply({ok:true});
+   }
+   if(route==='create'&&method==='POST'){
+    if(a.role==='staff')return err('PIC or administrator required',403);
+    const label=clean(b.label,60);if(!label)return err('Event name required');
+    const op=clean(b.op);const key=a.id+':create:'+op;if(op&&operations.has(key))return reply(operations.get(key));if(op&&operations.size>=10000)return err('Pilot operation limit reached; contact administrator',507);
+    const s=fresh();let result;if(b.emptyEvent===true&&Array.isArray(b.people)&&b.people.length===0){s.label=label;s.note=clean(b.note,200);result={ok:true,count:0};}else result=mutate(s,'upload',{...b,label,merge:false},a.name,'admin',maxParticipants);if(result.error)return err(result.error,result.status);
+    const eid=randomUUID();record(s,a,'create','Created screening event');events.set(eid,{id:eid,owner:a.id,state:s});const out={...result,event:eid,version:s.v};if(op)operations.set(key,out);return reply(out);
+   }
+   if(!allowed)return err('Choose an assigned event',403);
+   const s=event.state;
+   if(route==='transfer-owner'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    if(!s.archived||b.expectedVersion!==s.v)return err('Archive the event and refresh before transferring ownership.',409);
+    const target=b.id==='master'?master:[...users.values()].find(u=>u.id===b.id&&u.role==='pic'&&!u.revoked&&u.expires>clock());
+    if(!target)return err('Choose an active PIC or master admin',400);
+    if(event.owner===target.id)return reply({ok:true,version:s.v});
+    event.owner=target.id;for(const u of users.values())if(u.event===id)u.revoked=true;
+    s.generation=randomUUID();s.v=randomUUID();s.ops={};record(s,a,'transfer-owner','Ownership reassigned; event invitations revoked');
+    return reply({ok:true,version:s.v});
+   }
+   if(route==='invite'&&method==='POST'){
+    if(a.role==='staff'||s.archived)return err('Active event manager required',403);
+    const name=clean(b.name);if(!name)return err('Staff name required');
+    // Keep the older hours request compatible; new clients use whole days.
+    let duration;
+    if(Object.hasOwn(b,'days')){if(!Number.isInteger(b.days)||b.days<1||b.days>30||Object.hasOwn(b,'hours'))return err('Choose 1 to 30 whole days');duration=b.days*86400000;}
+    else{const hours=Math.max(1,Math.min(24,Number(b.hours)||12));duration=hours*3600000;}
+    const expires=Math.min(clock()+duration,a.expires??Infinity);
+    const result=issue({name,role:'staff',event:id,issuer:a.id,expires});record(s,a,'invite',name);return reply(result);
+   }
+   if(method==='GET'){
+    if(route==='barcode-history'||route==='event-report'){
+     if(a.role==='staff')return err('Event manager required',403);
+     const common={v:s.v,generation:s.generation,label:s.label,note:s.note,archived:s.archived};
+     if(route==='barcode-history')return reply({...common,history:s.barcodeHistory||[],limit:HISTORY_LIMIT,coverage:'Recorded from V70 onward; older changes are not reconstructed'});
+     return reply({...common,people:s.people,got:s.people.filter(p=>s.got['b:'+encodeURIComponent(p.barcode)]).map(p=>p.barcode),details:Object.fromEntries(s.people.filter(p=>s.got['b:'+encodeURIComponent(p.barcode)]).map(p=>[p.barcode,s.got['b:'+encodeURIComponent(p.barcode)]])),events:s.events});
+    }
+    if(route==='list'&&url.searchParams.get('v')===s.v)return reply({role:a.role,v:s.v,generation:s.generation,label:s.label,note:s.note,archived:s.archived,audit:a.role==='staff'?[]:s.audit.slice(-100)});
+    const details=Object.fromEntries(s.people.filter(p=>s.got['b:'+encodeURIComponent(p.barcode)]).map(p=>[p.barcode,s.got['b:'+encodeURIComponent(p.barcode)]]));
+    if(route==='list'){const same=url.searchParams.get('v')===s.v;return reply({role:a.role,v:s.v,generation:s.generation,label:s.label,note:s.note,archived:s.archived,people:same?undefined:s.people,got:same?undefined:Object.keys(details),details:same?undefined:details,events:same?undefined:s.events.slice(-2000),audit:a.role==='staff'?[]:s.audit.slice(-100)})}
+    if(route==='details')return reply(details);if(route==='stats')return reply({events:s.events});return err('Not found',404);
+   }
+   if(!['scan','upload','assign','unassign','undo','remove','attend','note','archive','restore','clear'].includes(route))return err('Not found',404);
+   if(a.role==='staff'&&route!=='scan'||route==='clear'&&a.role!=='admin')return err('Not authorized',403);
+   const op=clean(b.op),opKey=a.id+':'+route+':'+op;if(op&&Object.hasOwn(s.ops,opKey))return reply(s.ops[opKey]);
+   if((['upload','clear'].includes(route)||(['archive','restore'].includes(route)&&Object.hasOwn(b,'expectedVersion')))&&b.expectedVersion!==s.v)return err('Event changed. Refresh and review before changing this event.',409);
+   if(route==='assign'&&((Object.hasOwn(b,'expectedVersion')&&b.expectedVersion!==s.v)||(Object.hasOwn(b,'generation')&&b.generation!==s.generation)))return err('Event changed. Refresh and review before changing a barcode.',409);
+   if(route==='upload'&&!b.merge&&(Object.keys(s.got).length||s.events.length))return err('Received or scan history exists. Merge instead; replacement would lose records.',409);
+   const change=['assign','unassign'].includes(route);
+   if(change&&((s.barcodeHistory||[]).length>=HISTORY_LIMIT))return err('Barcode history capacity reached. Contact administrator before changing barcodes; no history was discarded.',507);
+   const draft=structuredClone(s);
+   const prior=change&&(route==='unassign'||!b.newName)?s.people.find(p=>route==='unassign'?p.barcode===clean(b.barcode,200):b.from?p.barcode===b.from:p.id===b.id):null;
+   const beforeReceipt=prior?.barcode?s.got['b:'+encodeURIComponent(prior.barcode)]:null;
+   const result=mutate(draft,route,b,a.name,a.role==='staff'?'staff':'admin',maxParticipants);if(result.error)return err(result.error,result.status);
+   if(change){
+    const next=route==='assign'?draft.people.find(p=>p.barcode===clean(b.barcode,200)):draft.people.find(p=>p.id===prior?.id);
+    const p=next||prior,afterReceipt=next?.barcode?draft.got['b:'+encodeURIComponent(next.barcode)]:null;
+    (draft.barcodeHistory??=[]).push({id:randomUUID(),t:clock(),generation:s.generation,participant:p.id,name:p.name,action:route==='unassign'?(next?'unlinked':'removed registration'):b.newName?'added participant':prior?.barcode?'replaced':'registered',from:prior?.barcode||'',to:next?.barcode||'',actor:a.id,actorName:a.name,actorRole:a.role,receipt:beforeReceipt?(afterReceipt?'preserved':'removed'):afterReceipt?'created':'none'});
+   }
+
+   if(route==='archive')draft.archivedAt=clock();if(route==='restore')draft.archivedAt=null;record(draft,a,route,route==='scan'?clean(b.barcode):route==='assign'?draft.audit.at(-1)?.detail||'':'');draft.v=randomUUID();draft.events=draft.events.slice(-10000);
+   if(op){draft.ops[opKey]=result;const keys=Object.keys(draft.ops);if(keys.length>10000)delete draft.ops[keys[0]]}
+   event.state=draft;if(route==='archive'||route==='clear'){for(const u of users.values())if(u.event===id)u.revoked=true;}return reply(result);
+  }catch(e){console.error('Tally access failure',e.name);return err('Service unavailable',503)}
+ };
+ // State is isolated per persistent request; local staging still shares its in-memory maps.
+ return async req=>{const result=await handle(req);state.users=[...users];state.events=[...events];state.operations=[...operations];return result;};
+}

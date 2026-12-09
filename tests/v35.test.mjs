@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {pivotMatrix} from '../public/studio/data.mjs';
+const rows=[['Company','Month','Sales'],['A','Jan',10],['A','Feb',20],['B','Jan',30],['B','Jan',50],['B','Feb','']];
+test('cross-tab produces row/column/grand totals without mutating source',()=>{const original=JSON.stringify(rows);assert.deepEqual(pivotMatrix(rows,0,1,2),[['Company','Jan','Feb','Grand total'],['A',10,20,30],['B',80,0,80],['Grand total',90,20,110]]);assert.equal(JSON.stringify(rows),original)});
+test('cross-tab averages use underlying numeric counts; count includes blank value rows',()=>{assert.deepEqual(pivotMatrix(rows,0,1,2,'average').at(-1),['Grand total',30,20,27.5]);assert.deepEqual(pivotMatrix(rows,0,1,2,'count').at(-1),['Grand total',3,2,5]);assert.throws(()=>pivotMatrix(rows,0,0,2));});

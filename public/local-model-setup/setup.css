@@ -1,0 +1,5 @@
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#21374d;font:16px/1.55 system-ui,sans-serif}main{max-width:640px;margin:24px auto;padding:20px}.eyebrow{color:#276192;font-weight:700;font-size:14px}h1{font-size:28px;line-height:1.2}h2{font-size:18px}section{background:white;border:1px solid #d5e0e9;border-radius:12px;padding:20px}label{display:block;margin:16px 0}.actions{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;background:#18558c;color:white;border:0;border-radius:7px;padding:10px 15px;min-height:44px}button:disabled{opacity:.45}#cancel{background:#536779}progress{width:100%;margin-top:16px}#status{overflow-wrap:anywhere}a{color:#18558c}
+
+#model-source,#model-files{overflow-wrap:anywhere}#model-details{margin-top:12px}#model-details summary{cursor:pointer}
+
+#model-diagnostic-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}section+section{margin-top:12px}

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fitCheckedToCanvas} from '../public/studio/design-core.mjs';
+import {removalOverlayRGBA} from '../public/image-local/refine-core.mjs';
+const a={id:1,kind:'rect',group:'',x:10,y:20,w:50,h:30,rotation:0};
+const b={...a,id:2,x:60};
+const c={...a,id:3,locked:true};
+test('fit checked layers preserves independent membership, scale, spacing and unrelated layers',()=>{const out=fitCheckedToCanvas([a,b,c],[1,2],200,100);assert.equal(out[0].w,90);assert.equal(out[1].w,90);assert.equal(out[0].x,10);assert.equal(out[1].x,100);assert.equal(out[0].y,23);assert.equal(out[0].group,'');assert.equal(out[1].group,'');assert.equal(out[2],c);assert.equal(a.w,50);});
+test('fit checked layers rejects protected, grouped, missing and duplicate ids',()=>{for(const layers of [[a,c],[a,{...b,group:'g'}],[a,{...b,hidden:true}],[a]])assert.throws(()=>fitCheckedToCanvas(layers,[1,2],200,100));assert.throws(()=>fitCheckedToCanvas([a,b],[1,1],200,100));});
+test('removal overlay tints removed and soft mask pixels without modifying source, mask or alpha',()=>{const s=new Uint8ClampedArray([80,100,120,255,80,100,120,128,80,100,120,255,80,100,120,0]),m=new Uint8ClampedArray([0,128,255,0]);const out=removalOverlayRGBA(s,m);assert.deepEqual([...out.slice(0,4)],[194,56,63,255]);assert.ok(out[4]>80&&out[4]<194);assert.equal(out[7],128);assert.deepEqual([...out.slice(8)],[80,100,120,255,80,100,120,0]);assert.equal(s[0],80);assert.equal(m[0],0);assert.throws(()=>removalOverlayRGBA(s,new Uint8ClampedArray(2)));});

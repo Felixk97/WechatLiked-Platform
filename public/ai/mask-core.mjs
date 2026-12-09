@@ -1,0 +1,3 @@
+export function fitSize(width,height,max=2048){if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)throw Error('Invalid image dimensions');const s=Math.min(1,max/Math.max(width,height));return [Math.max(1,Math.round(width*s)),Math.max(1,Math.round(height*s))];}
+export function pointAt(rect,width,height,x,y){if(rect.width<=0||rect.height<=0)throw Error('Invalid canvas bounds');return {x:Math.min(width,Math.max(0,(x-rect.left)*width/rect.width)),y:Math.min(height,Math.max(0,(y-rect.top)*height/rect.height))};}
+export function validMask(data){return data.some((v,i)=>i%4===0&&v>127);}

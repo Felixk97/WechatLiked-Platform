@@ -1,0 +1,6 @@
+// In-memory synthetic test backend only. No Netlify credentials or production data.
+import {createServer} from 'node:http';
+import {createAccessHandler} from './tally_access.mjs';
+const handler=createAccessHandler({adminCode:'synthetic-admin-2026'});
+const server=createServer(async(req,res)=>{try{const origin=req.headers['x-staging-origin'];if(!origin||!/^https?:\/\/[a-zA-Z0-9.:-]+$/.test(origin)||!req.url?.startsWith('/api/sample-tally/')){res.writeHead(403);res.end();return}let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>2000000){res.writeHead(413);res.end();return}chunks.push(chunk)}const headers=new Headers();for(const k of ['x-code','x-list','origin','content-type'])if(req.headers[k])headers.set(k,req.headers[k]);const out=await handler(new Request(origin+req.url,{method:req.method,headers,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})}));res.writeHead(out.status,Object.fromEntries(out.headers));res.end(Buffer.from(await out.arrayBuffer()));}catch{res.writeHead(503,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({error:'Synthetic backend error'}))}});
+server.listen(8768,'127.0.0.1',()=>console.log('Synthetic Sample Tally API on 127.0.0.1:8768. TEST DATA ONLY. State resets on restart.'));

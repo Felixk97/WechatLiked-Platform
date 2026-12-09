@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {suggestPhotoParticipants,batchOcrEvidence} from '../public/sample-tally/photo-namelist.mjs';
+const pairs=t=>suggestPhotoParticipants(t).rows.map(({n,b})=>[n,b]);
+test('blank or repeated barcode labels cannot be silently replaced',()=>{for(const text of ['Name: Alex Tan\nBarcode:\nBarcode: 000137','Name: Alex Tan\nBarcode: 000137\nBarcode:\nBarcode: 000284','Name: Alex Tan; Barcode: ; Barcode: 000137']){assert.deepEqual(pairs(text),[['Alex Tan','']]);assert.match(suggestPhotoParticipants(text).issues.map(x=>x.reason).join(' '),/Multiple barcode/);}});
+test('explicit columns permit unknown screening services without guessing digits',()=>{assert.deepEqual(pairs('Name\tOther Screening\tBarcode\nAlex Tan\tYes\t000137\nMaya Lim\tNo\t000284'),[['Alex Tan','000137'],['Maya Lim','000284']]);assert.deepEqual(pairs('Name  Other Screening  Barcode\nAlex Tan  Yes  000137'),[]);});
+test('ambiguous repeated headers clear prior mapping until an unambiguous header',()=>{const t='Name\tBarcode\tAge\nAlex Tan\t000137\t35\nName\tBarcode\tBarcode\nMaya Lim\t000284\t000999\nBarcode\tName\n000519\tDaniel Lee';assert.deepEqual(pairs(t),[['Alex Tan','000137'],['Daniel Lee','000519']]);assert.match(suggestPhotoParticipants(t).issues.map(x=>x.reason).join(' '),/conflicting/);});
+
+test('batch recheck catches duplicates across photos and does not mutate draft',()=>{const draft=[{n:'Alex Tan',b:'000137'},{n:'Maya Lim',b:'000284'}];const before=JSON.stringify(draft);const result=batchOcrEvidence(draft,['Name: Alex Tan\nBarcode: 000137','Name: Maya Lim\nBarcode: 000137']);assert.equal((result.match(/Barcode conflict/g)||[]).length,2);assert.match(result,/Photo 2, line 1/);assert.equal(JSON.stringify(draft),before);assert.throws(()=>batchOcrEvidence(draft,[]));});

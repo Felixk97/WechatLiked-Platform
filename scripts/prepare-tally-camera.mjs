@@ -1,0 +1,7 @@
+// Optional: install the exact scanner release already used by Sample Tally V2.1 as a local asset.
+// Run only on a connected build computer, after dependency/license approval. No participant data involved.
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';import {join} from 'node:path';import {createHash} from 'node:crypto';
+const d=mkdtempSync(join(tmpdir(),'lc-tally-camera-'));
+try{const out=JSON.parse(execFileSync('npm',['pack','html5-qrcode@2.3.8','--ignore-scripts','--json','--pack-destination',d],{encoding:'utf8'}))[0];const tar=join(d,out.filename);const files=execFileSync('tar',['-tzf',tar],{encoding:'utf8'}).split('\n');const js=files.find(x=>/^package\/(?:dist\/)?html5-qrcode\.min\.js$/.test(x));if(!js)throw Error('Expected scanner bundle not found');const body=execFileSync('tar',['-xOzf',tar,js],{maxBuffer:10000000});const dest='public/sample-tally/vendor';mkdirSync(dest,{recursive:true});const license=files.find(x=>/^package\/LICENSE(?:\.[a-zA-Z]+)?$/i.test(x));if(!license)throw Error('Scanner license not found');const licenseBody=execFileSync('tar',['-xOzf',tar,license]);writeFileSync(dest+'/html5-qrcode.min.js',body);writeFileSync(dest+'/html5-qrcode-LICENSE.txt',licenseBody);console.log('Local scanner prepared; SHA256 '+createHash('sha256').update(body).digest('hex'));}finally{rmSync(d,{recursive:true,force:true})}

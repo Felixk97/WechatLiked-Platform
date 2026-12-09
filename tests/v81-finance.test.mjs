@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {employeeEPF,employeeSocial,scheduledDeductions,pcbResident,pcbRound,childRelief} from '../finance/engine.mjs';
+for(const [w,e] of [[0,0],[10,0],[10.01,3],[20,3],[20.01,5],[100,11],[3250,359],[5000,550],[5000.01,561],[6710.8,748],[20000,2200],[20000.01,null]])test(`EPF band ${w}`,()=>assert.equal(employeeEPF(w),e));
+for(const [w,s,e] of [[0,0,0],[30,.1,.05],[30.01,.2,.1],[70,.3,.15],[100,.4,.2],[140,.6,.25],[200,.85,.35],[200.01,1.25,.5],[1000,4.75,1.9],[5000,24.75,9.9],[6000,29.75,11.9],[8000,29.75,11.9]])test(`SOCSO/EIS band ${w}`,()=>assert.deepEqual(employeeSocial(w),{socso:s,eis:e}));
+test('additional EPF as difference of combined and normal band',()=>assert.deepEqual(scheduledDeductions({epfRegular:3250,epfAdditional:50,socialWage:3250}),{epf:363,epfExtra:4,socso:16.25,eis:6.5}));
+for(const [label,x,expected] of [['January',{regular:5500,epfNormal:605,otherRelief:6000},110],['February',{month:2,regular:5500,ytd:5500,epfYtd:605,epfNormal:605,otherRelief:6000,pcbYtd:110},110],['March',{month:3,regular:5500,ytd:11000,epfYtd:1210,epfNormal:605,otherRelief:6300,pcbYtd:220},108.2],['April bonus',{month:4,regular:5500,ytd:16500,epfYtd:1815,epfNormal:605,epfExtra:908,additional:8250,otherRelief:6600,pcbYtd:328.2},833.7]])test('HASiL exhibit 5 '+label,()=>assert.equal(pcbResident(x).total,expected));
+test('five sen rounding after truncation',()=>{assert.equal(pcbRound(287.02),287.05);assert.equal(pcbRound(152.06),152.1);assert.equal(pcbRound(110.009),110);});
+test('minimum before zakat, not after',()=>{assert.equal(pcbResident({month:12,ytd:35000,regular:8000,pcbYtd:162}).total,8<10?0:8);assert.equal(pcbResident({month:12,ytd:35000,regular:8000,pcbYtd:155,zakatNow:8}).total,7);});
+test('December zero remaining months',()=>assert.equal(pcbResident({month:12,ytd:55000,regular:5000,epfYtd:4000,additional:5000,pcbYtd:1210}).total,510));
+test('child helper counts and shares',()=>{assert.equal(childRelief({standard:2,higher:1,disabled:1,disabledHigher:1,share:.5}),18000);assert.throws(()=>childRelief({standard:1.5}));});

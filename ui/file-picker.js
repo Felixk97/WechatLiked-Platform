@@ -1,0 +1,10 @@
+/* V95 shared local file selector — keeps original native input and all handlers. */
+(()=>{
+ if(typeof document.querySelectorAll!=='function'||typeof MutationObserver!=='function')return;
+ const records=new Map();
+ const refresh=()=>{for(const [input,entry] of records){if(!input.isConnected){records.delete(input);continue;}const files=input.files;const count=files?.length||0;const text=count===1?files[0].name:count>1?`${count} files selected`:'No file selected';if(entry.name.textContent!==text)entry.name.textContent=text;const label=input.hasAttribute('webkitdirectory')?'Select folder':input.hasAttribute('capture')?'Take photo':count?'Change selection':input.multiple?'Browse files':'Browse';if(entry.action.textContent!==label)entry.action.textContent=label;}};
+ const enhance=input=>{if(records.has(input)||input.hidden||input.getAttribute('aria-hidden')==='true'||input.classList.contains('lc-file-native')||!input.parentNode)return;const shell=document.createElement('span');shell.className='lc-file-picker';const action=document.createElement('span');action.className='lc-file-action';action.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='lc-file-name';name.setAttribute('aria-hidden','true');input.before(shell);shell.append(input,action,name);input.classList.add('lc-file-native');records.set(input,{action,name});};
+ const scan=()=>{document.querySelectorAll('input[type="file"]').forEach(enhance);refresh();};
+ const boot=()=>{scan();let queued=false;new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;scan();});}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','type','disabled','multiple','capture','webkitdirectory']});document.addEventListener('change',refresh,true);document.addEventListener('reset',()=>queueMicrotask(refresh),true);document.addEventListener('visibilitychange',refresh);window.addEventListener('focus',refresh);setInterval(()=>{if(!document.hidden)refresh();},500);};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+})();

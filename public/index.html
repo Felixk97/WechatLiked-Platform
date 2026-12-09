@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifeCare Platform</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2f6fed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LifeCare Platform">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--text:#1b1c20;--sub:#6b6e78;--line:#e2e4ea;--acc:#2f6fed;--bad:#d93a3a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0f12;--card:#1a1b20;--text:#f2f3f5;--sub:#9a9da8;--line:#2a2c34;--acc:#6b9bff;--bad:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 16px 8px}
+h1{font-size:26px;margin:0}
+button,select{font:inherit;color:var(--acc);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px;cursor:pointer}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.6}
+input[type=text],input[type=password]{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+#tools{padding:4px 16px}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 2px}
+.chip{white-space:nowrap;padding:7px 14px;border-radius:999px;font-size:14px}
+.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:14px 16px 28px}
+.app{position:relative;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px 10px 16px;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+.app.dim{opacity:.55}
+.ico{width:64px;height:64px;margin:0 auto;border-radius:16px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:36px;overflow:hidden}
+.ico img{width:100%;height:100%;object-fit:cover}
+.nm{font-weight:600;margin-top:10px;word-break:break-word}
+.ct{font-size:12px;color:var(--sub)}
+.star{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--sub);font-size:20px;padding:4px 8px}
+.star.on{color:#f5a623}
+.empty{padding:40px 16px;color:var(--sub);text-align:center}
+.panel{padding:12px 16px 32px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px;display:grid;grid-template-columns:64px 1fr;gap:8px}
+.row .full{grid-column:1/-1}
+.row .ico{width:56px;height:56px;font-size:30px}
+.row label{font-size:14px;color:var(--sub);display:flex;gap:6px;align-items:center}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+#viewer{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:10;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#viewer .top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+#viewer .top b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewer .hint{font-size:12px;color:var(--sub);padding:4px 12px}
+#viewer iframe{flex:1;border:0;width:100%;background:#fff}
+a.btn{color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:12px;padding:9px 13px;background:var(--card)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal form{background:var(--card);border-radius:20px;padding:20px;width:100%;max-width:340px}
+#modal h2{margin:0 0 12px;font-size:20px}
+#lerr{color:var(--bad);font-size:14px;min-height:20px;margin:6px 0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+#toast.show{opacity:1}#toast.bad{background:var(--bad)}
+
+:root[data-theme=light]{--bg:#f4f5f8;--card:#fff;--text:#1b1c20;--sub:#6b6e78;--line:#e2e4ea;--acc:#2f6fed}
+:root[data-theme=dark]{--bg:#0f0f12;--card:#1a1b20;--text:#f2f3f5;--sub:#9a9da8;--line:#2a2c34;--acc:#6b9bff}
+:root[data-theme=ocean]{--bg:#0b1e2d;--card:#12304a;--text:#eaf6ff;--sub:#8fb4cc;--line:#1d4466;--acc:#4cc2ff}
+:root[data-theme=forest]{--bg:#10201a;--card:#183328;--text:#eaf7ef;--sub:#8fb8a2;--line:#24493a;--acc:#5fd68f}
+#frames{flex:1;position:relative}
+#frames iframe{position:absolute;inset:0;width:100%;height:100%;display:none}
+#frames iframe.on{display:block}
+#tabs{flex:1;display:flex;gap:6px;overflow-x:auto}
+.tab{white-space:nowrap;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;cursor:pointer}
+.tab.on{border-color:var(--acc);color:var(--acc)}
+.tab b{margin-left:8px;color:var(--sub);padding:0 4px}
+#exitfs{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:8px;z-index:11;opacity:.75}
+#viewer.imm .top{display:none}
+#viewer.imm #exitfs{display:block}
+.sec{padding:10px 16px 0;font-size:13px;color:var(--sub)}
+.mini{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px 0}
+.mini .chip{color:var(--text)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sub);margin-right:6px}
+.dot.up{background:#2ecc71}.dot.down{background:var(--bad)}.dot.auth{background:#f5a623}
+#warn{padding:6px 12px;font-size:13px;color:var(--bad);background:var(--card);border-bottom:1px solid var(--line)}#warn[hidden]{display:none}
+.drag{touch-action:none;cursor:grab}
+
+/* V9 workspace personalization */
+#workspace-settings{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line)}
+#workspace-settings select,#workspace-settings button{padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+#overview{padding:14px 16px;background:var(--card);margin:12px 16px;border-radius:15px;border:1px solid var(--line)}
+#overview h2{margin:0 0 7px;font-size:19px}#overview p{margin:0;color:var(--sub);font-size:13px}
+.grid.layout-list{display:flex;flex-direction:column}.grid.layout-list .app{display:flex;align-items:center;gap:14px;text-align:left;min-height:76px}.grid.layout-list .ico{flex:0 0 46px;margin:0}.grid.layout-list .nm{flex:1}
+.grid.layout-compact{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.grid.layout-compact .app{padding:10px}.grid.layout-compact .ico{font-size:25px}
+.grid.card-small .app{padding:10px}.grid.card-large{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.grid.card-large .app{padding:26px}
+.app{transition:transform .16s ease,box-shadow .16s ease}.app:hover{transform:translateY(-2px)}
+body[data-wallpaper="soft"]{background:radial-gradient(ellipse at top right,rgba(80,150,210,.15),transparent 65%),var(--bg)}
+body[data-wallpaper="warm"]{background:radial-gradient(ellipse at top left,rgba(245,158,80,.16),transparent 65%),var(--bg)}
+@media(prefers-reduced-motion:reduce){.app{transition:none}.app:hover{transform:none}}
+#warn button{padding:4px 8px;font-size:12px}
+#viewer{overscroll-behavior:none}#frames{overscroll-behavior:none}
+@supports(height:100dvh){#viewer{height:100dvh;bottom:auto}}
+
+/* V13 admin and settings */
+.panel{max-width:1120px;margin:auto;padding:16px clamp(12px,3vw,28px) 40px}.editor-heading{margin:0 0 4px;font-size:23px}.editor-intro{margin:0 0 14px;color:var(--sub);font-size:14px}.editor-bar{position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0;align-items:center}.editor-bar #save{margin-left:auto}.row{grid-template-columns:minmax(0,1fr);padding:18px;gap:16px;border-radius:18px;box-shadow:0 2px 8px #00000008}.edit-head{display:flex;gap:12px;align-items:center;min-width:0}.edit-head .ico{flex:0 0 52px;margin:0}.edit-head .edit-title{min-width:0;flex:1}.edit-title strong{display:block;overflow-wrap:anywhere}.edit-title small,.field small,.helptext{display:block;font-size:12px;color:var(--sub);line-height:1.45}.edit-actions{display:flex;flex-wrap:wrap;gap:6px}.edit-actions button{font-size:13px;padding:8px 10px}.edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:grid!important;align-items:start!important;gap:5px!important;min-width:0;font-size:14px!important;color:var(--text)!important}.field>span{font-weight:600}.field input,.field select{min-width:0;width:100%;background:var(--card);color:var(--text)}.field.wide{grid-column:1/-1}.edit-bottom{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.edit-bottom .danger{font-size:13px}.editor-help{font-size:13px;color:var(--sub);margin:0 0 16px}.editor-help p{margin:8px 0}.settings-card{margin:12px 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px}.settings-card summary{cursor:pointer;font-weight:600}.sync-content{max-width:680px;padding-top:10px}.sync-content p{font-size:13px;color:var(--sub);margin:6px 0 12px}.sync-key-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sync-key-row input{flex:1 1 220px;min-width:0}.sync-key-row button{font-size:13px}.sync-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}.sync-controls label{font-size:13px}.sync-state{font-size:12px;font-weight:400;color:var(--sub);margin-left:8px}.filter-field{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}#chips{flex-wrap:wrap}#chips select{max-width:100%;padding:7px 12px;color:var(--text)}
+#emoji-dialog{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:20px;padding:20px;width:min(460px,calc(100% - 24px));max-height:85dvh;overflow:auto;box-shadow:0 16px 60px #0003}#emoji-dialog::backdrop{background:#0007}.emoji-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.emoji-head h2{font-size:19px;margin:0}.emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(43px,1fr));gap:6px;margin:12px 0}.emoji-grid button{font-size:23px;min-height:44px;padding:4px;color:var(--text);background:var(--bg)}.emoji-grid button:hover,.emoji-grid button:focus-visible{border-color:var(--acc)}.emoji-custom{display:flex;gap:8px}.emoji-custom input{min-width:0}.emoji-help{font-size:13px;color:var(--sub)}.edit-actions button:disabled{cursor:default}
+@media(max-width:560px){.row{padding:12px;gap:12px}.edit-fields{grid-template-columns:minmax(0,1fr)}.edit-head{align-items:flex-start}.editor-bar #save{margin-left:0}.editor-bar button{font-size:13px;padding:9px 10px}.edit-actions{gap:5px}.edit-actions button{font-size:12px}.sync-controls{align-items:flex-start}.settings-card{margin:10px 12px}.panel{padding:12px 10px 32px}}
+#tools{display:flex;gap:8px;align-items:center}#tools input{min-width:0;flex:1}#refresh{flex:none}.shared-settings{margin:0 0 16px}.shared-settings h3{margin:0 0 8px}.shared-settings .field select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}.shared-settings .helptext{margin:0 0 12px}
+
+/* V15: compact editor and responsive workspace */
+[hidden]{display:none!important}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header,#tools,#chips,#overview,#device-check,#iostip,#main{max-width:1200px;margin-inline:auto}header{gap:10px}header .acts{justify-content:flex-end}#overview{margin:12px auto;width:calc(100% - 32px)}#device-check,#iostip{width:calc(100% - 32px);margin-inline:auto!important}#device-check{font-size:13px;background:var(--card)}#device-check summary{cursor:pointer;color:var(--sub)}#chips{padding-bottom:8px}.filter-field{min-width:0}.filter-field select{min-width:0;max-width:240px}.grid .app{min-width:0}.ct{overflow-wrap:anywhere;line-height:1.45}.app:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.editor-bar{border-bottom:1px solid var(--line);margin-bottom:14px}.editor-bar button{min-height:42px}.shared-settings summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none}.shared-settings summary::-webkit-details-marker{display:none}.shared-settings summary::after{content:'＋';color:var(--acc)}.shared-settings[open] summary::after{content:'−'}.shared-settings .edit-fields{margin-top:12px}.editor-list-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 8px}.editor-list-tools input{flex:1 1 220px;min-width:0}.editor-list-tools button{font-size:13px;min-height:42px}.editor-count{font-size:13px;color:var(--sub);margin:0 0 10px}.row{display:block;padding:10px 12px;margin-bottom:8px;scroll-margin-top:100px}.edit-head{align-items:center;gap:8px}.edit-head .ico{width:44px;height:44px;flex:0 0 44px;font-size:25px;border-radius:12px}.edit-toggle{display:flex;align-items:center;gap:10px;text-align:left;flex:1;min-width:0;border:0;background:transparent;color:var(--text);padding:4px}.edit-toggle .edit-title{flex:1;min-width:0}.edit-toggle .chev{flex:none;color:var(--sub);font-size:18px;transition:transform .15s}.edit-toggle[aria-expanded=true] .chev{transform:rotate(180deg)}.edit-head .drag{padding:8px;min-width:40px;min-height:44px}.edit-body{padding-top:14px;margin-top:10px;border-top:1px solid var(--line);display:grid;gap:16px}.edit-actions button{min-height:40px}.edit-bottom label{min-height:44px}.edit-bottom input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}.edit-title small{overflow-wrap:anywhere}.edit-body input,.edit-body select{min-height:44px}.editor-no-match{padding:20px;text-align:center;color:var(--sub)}.tab{display:flex;align-items:center;gap:6px;flex:none;max-width:250px;padding:0 4px 0 10px;min-height:44px}.tab-name{border:0;background:none;color:inherit;padding:8px 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab-close{border:0;background:transparent;color:var(--sub);min-width:38px;min-height:42px;padding:4px}.tab-close:hover{color:var(--bad)}#viewer .top{flex-wrap:wrap;gap:6px}#tabs{order:2;flex:1 0 100%;min-width:0;scrollbar-width:thin;padding:2px 0 4px}#viewer .top button,#viewer .top a{min-height:44px}#viewer .top #home{margin-right:auto}#frames{min-height:0}#toast{max-width:calc(100% - 24px);width:max-content;text-align:center}#open-tabs{font-size:13px}
+@media(max-width:600px){header{padding:12px 12px 8px;align-items:center}h1{font-size:22px}header .acts{gap:5px}header button{padding:8px 10px;font-size:13px;min-height:44px}#tools{padding:4px 12px;gap:6px}#refresh{font-size:13px;min-height:44px;padding:8px 10px}#overview{width:calc(100% - 24px);padding:12px;margin:8px auto}#overview h2{font-size:17px}#overview p{font-size:12px}#chips{padding:4px 12px 8px;gap:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#chips:empty{display:none}.filter-field{display:grid;gap:3px}.filter-field select{width:100%;max-width:none;min-height:42px;font-size:14px}.grid,.grid.layout-compact,.grid.card-large{padding:8px 12px 24px;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.grid.card-large{grid-template-columns:minmax(0,1fr)}.grid .app{padding:14px 9px;border-radius:16px}.grid .ico{width:52px;height:52px;font-size:29px}.grid.card-small .ico,.grid.layout-compact .ico{width:42px;height:42px;font-size:24px}.grid.card-large .ico{width:64px;height:64px}.grid .nm{font-size:15px;margin-top:8px;line-height:1.3}.grid .ct{font-size:12px}.grid.layout-list .app{gap:10px;display:grid;grid-template-columns:46px minmax(0,1fr);text-align:left}.grid.layout-list .ico{width:46px;height:46px;grid-row:1/3}.grid.layout-list .nm{margin:0;align-self:end}.grid.layout-list .ct{grid-column:2;align-self:start}.app:hover{transform:none}#device-check,#iostip{width:calc(100% - 24px)}.panel{padding:10px 12px 32px}.editor-heading{font-size:21px}.editor-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 0}.editor-bar #save{grid-column:1/-1;margin:0;min-height:46px}.editor-bar button{font-size:13px;min-width:0;padding:8px 5px}.editor-list-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.editor-list-tools input{grid-column:1/-1}.editor-list-tools button{min-height:44px}.row{padding:8px;scroll-margin-top:120px}.edit-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.edit-actions button{min-height:44px;padding:8px 4px;font-size:13px}.edit-head .drag{min-width:44px}.edit-body{padding:12px 4px 4px;gap:14px}.edit-fields{grid-template-columns:minmax(0,1fr)}.shared-settings{margin:0 0 12px;padding:12px}.editor-help{margin:0 0 10px}.tab{max-width:180px}#viewer .top{padding:6px 8px}#viewer .top button,#viewer .top a{padding:8px 11px}#warn{max-height:25dvh;overflow:auto}#exitfs{min-height:44px}.edit-bottom .danger{min-height:44px}}
+@media(min-width:601px){#viewer .top{flex-wrap:nowrap}#tabs{order:0;flex:1 1 0;padding:0}#viewer .top #home{margin-right:0}}
+@media(max-width:340px){.grid,.grid.layout-compact,.grid.card-large{grid-template-columns:minmax(0,1fr)}#chips{grid-template-columns:minmax(0,1fr)}header{flex-wrap:wrap}}
+
+.builtin-section{margin:0 0 20px}.builtin-section h2{font-size:20px;margin:0 16px}.builtin-section p{margin:4px 16px;color:var(--sub);font-size:13px}.builtin-section .app{color:var(--text);font:inherit;min-width:0}.builtin-section .grid{padding-top:10px}.announcement{margin-top:12px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}.announcement p{white-space:pre-wrap;margin:4px 0 0}#announcement-edit{width:100%;font:inherit;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+
+#workspace-nav{max-width:1200px;margin:8px auto;display:flex;gap:6px;padding:0 16px;flex-wrap:wrap}#workspace-nav button{flex:1;min-height:44px;font-size:14px}#workspace-nav button[aria-pressed=true]{background:var(--text);color:var(--card)}.workspace-section{margin:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}.workspace-section>summary{cursor:pointer;padding:14px;font-size:16px;font-weight:650;line-height:1.4}.workspace-section>summary small{font-weight:400;color:var(--sub);display:block;margin-left:16px}.workspace-section .grid{padding:10px}.workspace-section .empty{padding:20px}.workspace-controls{display:flex;gap:8px;margin:8px 16px;flex-wrap:wrap}.workspace-controls button{min-height:40px}.workspace-section .grid .app{min-width:0;overflow-wrap:anywhere}.privacy-home{margin:16px;padding:16px;border:1px solid var(--line);border-radius:14px}.workspace-resume{margin:8px 16px;display:flex;gap:6px;flex-wrap:wrap}.workspace-resume button{max-width:100%;overflow-wrap:anywhere}@media(max-width:600px){#workspace-nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}#workspace-nav button{padding:9px 6px;font-size:13px}.workspace-section{margin:10px 8px}.workspace-section .grid{padding:8px}.workspace-controls{margin:8px}.workspace-section>summary{padding:12px}.privacy-home{margin:8px}#tools{flex-wrap:wrap}#q{min-width:0;flex:1 1 180px}}
+@media(max-width:600px){#tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}#q{grid-column:1/-1;width:100%;min-height:44px}#refresh,#status-manual{width:100%;min-width:0;font-size:13px;min-height:40px;padding:7px 8px}#tabs .tab{max-width:none;flex:none}#workspace-nav button{white-space:normal}}
+@media screen and (max-width:600px){#offline-entry{margin:4px auto!important;padding:0 12px!important}#offline-entry .btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 8px;font-size:13px}#workspace-nav{margin:4px auto;padding:0 12px}#overview{padding:8px;margin:5px auto}#overview p{margin:4px 0}.workspace-section{margin:6px 8px}.workspace-section>summary{padding:8px 10px}.workspace-section>summary small{font-size:12px;margin-top:2px}.workspace-section .grid{padding:6px}}
+</style>
+</head>
+<body>
+<div id="platform-update" hidden role="status" style="max-width:1180px;margin:8px auto;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)">An update is ready. Finish and export all active work, then close every LifeCare tab/window and reopen the platform. Offline software may need preparation again.</div><header><div><h1>LifeCare Platform</h1><small style="color:var(--sub)">V145 · Development preview</small></div><div class="acts"><button id="install" type="button" hidden title="Install My Apps on this device">⬇ Install</button><div class="acts" id="hdr"></div></div></header>
+<nav id="workspace-nav" aria-label="Workspace navigation"><button data-view="home" title="Show announcements, applications and tools">Home</button><button data-view="apps" title="Show administrator-added websites">Applications</button><button data-view="tools" title="Show built-in local productivity tools">Tools</button><button data-view="privacy" title="Prepare offline tools and check privacy options">Privacy</button></nav><div id="tools"><input type="text" id="q" placeholder="Search apps and tools…" autocomplete="off"><button id="refresh" title="Reload the administrator’s published app list and settings">↻ Refresh</button><button id="status-manual" title="Check website availability on demand">Check sites</button></div>
+<div id="offline-entry" style="max-width:1200px;margin:10px auto;padding:0 16px"><a class="btn" href="/offline-tools/index.html" title="Prepare and verify local tools for use without internet">🛡 Offline &amp; confidential tools</a></div><div id="overview"></div><div id="chips"></div>
+<div id="iostip" hidden style="margin:8px 16px;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:13px">To install on iPhone or iPad: tap Share, then “Add to Home Screen”. <button id="iosx" type="button" title="Dismiss iPhone installation instructions">Got it</button></div><details id="device-check" style="margin:10px 16px;padding:12px;border:1px solid var(--line);border-radius:12px"><summary>📱 Device setup & camera test</summary><p>Test your device camera before using Sample Tally. The embedded app must also request its own permission.</p><div id="device-report" role="status" style="white-space:pre-line;font-size:13px;margin:8px 0"></div><button id="camera-test" type="button" title="Request camera permission and show a live preview">Test camera</button><button id="camera-stop" type="button" hidden title="Stop camera preview and release camera">Stop camera</button><video id="camera-preview" autoplay playsinline muted hidden style="display:block;width:min(100%,360px);max-height:260px;border-radius:12px;margin-top:8px"></video><p style="font-size:12px">iPhone: Safari → Share → Add to Home Screen. Android: Chrome → Install app. If embedded camera fails, use ↗ to open Sample Tally directly. On iPhone, immersive mode substitutes for native fullscreen.</p></details><div id="main"></div>
+<div id="viewer">
+  <div class="top"><button id="home" title="Return to dashboard without closing apps">⌂ Home</button><div id="tabs"></div><button id="rl" title="Reload the active app">↻</button><button id="fs" title="Expand active app to fullscreen or immersive mode">⛶</button><a class="btn" id="vopen" target="_blank" rel="noopener" title="Open the active app in a separate browser tab">↗</a></div>
+  <div id="warn" hidden><span>Not loading? The site may refuse embedding or be slow. Try ↻, or open it in a new tab with ↗. For camera scanning, allow camera access in the browser and in the app.</span> <button id="wfix" type="button" title="Copy embedding configuration for the linked website">Copy embed fix</button> <button id="wtab" type="button" hidden title="Open this website externally on future launches">Always open in new tab</button></div>
+  <div id="frames"></div>
+  <button id="exitfs" title="Exit fullscreen or immersive mode">✕ Exit</button>
+</div>
+<div id="modal"><form id="lf">
+  <h2>Admin login</h2>
+  <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
+  <div id="lerr"></div>
+  <div class="acts"><button type="button" id="lc" title="Close the admin login dialog">Cancel</button><button class="primary" id="ls" title="Sign in to edit the app list">Sign in</button></div>
+</form></div>
+<input type="file" id="file" accept="application/json,.json" hidden>
+<input type="file" id="img" accept="image/*" hidden>
+<dialog id="emoji-dialog" aria-labelledby="emoji-title"><div class="emoji-head"><h2 id="emoji-title">Choose an app icon</h2><button id="emoji-close" type="button" title="Close without changing the icon">✕</button></div><p class="emoji-help">Tap an emoji, or enter one from your keyboard. This replaces the current logo.</p><div id="emoji-grid" class="emoji-grid"></div><label for="emoji-custom" class="helptext">Custom emoji or letter</label><div class="emoji-custom"><input id="emoji-custom" type="text" maxlength="8" placeholder="e.g. 🩺 or L"><button id="emoji-apply" type="button" class="primary" title="Use the custom icon for this app">Apply</button></div><p><button id="emoji-clear" type="button" title="Use the first letter of the app name instead">Use default letter</button></p></dialog><div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let apps = [], admin = false, editing = false, dirty = false, q = "", cat = "", folderFilter = "", imgIdx = -1, loadErr = false;
+// Shared configuration only. Ignore and remove old personal launcher settings.
+for (const k of ["favs","uses","recent","launcher-layout","launcher-cards","launcher-wallpaper","maxTabs","theme","sync-key","device-id","fav-meta","pref-meta","uses-others","embed"]) { try { localStorage.removeItem(k); } catch {} }
+const defaults = {theme:"light", layout:"grid", cards:"normal", wallpaper:"plain", maxTabs:6, toolsImage:true, toolsDesign:true, toolsPdf:true, toolsCalc:true, toolsText:true, toolsAI:true, toolsSampleTally:false, toolsBrowserAI:false, toolsOnlineAI:false, toolsExcel:true, toolsCodes:true, toolsScan:true, toolsFiles:true, toolsWord:true, announcement:"", privacyMode:"standard", idleMinutes:5, statusChecks:false, toolsPdfExtract:true, toolsPdfRaster:true, toolsPdfBatch:true, toolsExcelFormula:true, toolsExcelPivot:true, toolsImageBatch:true, toolsImageColor:true, brandName:"LifeCare", brandColor:"#174d85", brandTagline:"Your health, our priority."};
+let view="home", sectionOpen={apps:true,tools:true,operations:true};
+let settings = {...defaults}, layout="grid", cards="normal", wallpaper="plain", maxTabs=6, embed={};
+const status = {};
+function applySettings(value) {
+  settings = {...defaults,...value};
+  ({layout,cards,wallpaper,maxTabs}=settings);
+  document.documentElement.dataset.theme=settings.theme;
+  document.body.dataset.wallpaper=wallpaper;
+}
+applySettings(defaults);
+function toast(m, bad) {
+  const t = $("#toast"); t.textContent = m; t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", 2600);
+}
+const api = (method, body) => fetch("/api/apps", {
+  method, cache:"no-store", headers: { "Content-Type": "application/json", "X-Requested-With": "launcher" }, body: body ? JSON.stringify(body) : undefined
+}).then(r => r.json());
+
+let auditHistory=[],workspaceRevision="";
+const featureNames={toolsPdfExtract:"PDF text extraction / conversion",toolsPdfRaster:"PDF raster export / redaction",toolsPdfBatch:"Batch PDF watermark",toolsExcelFormula:"Excel formula calculator",toolsExcelPivot:"Excel grouped summary",toolsImageBatch:"Batch image resizing",toolsImageColor:"Solid-colour background removal"};
+function featurePolicy(){return Object.fromEntries(Object.keys(featureNames).map(k=>[k,settings[k]!==false]));}
+let saving=false, loading=false, lastLoaded=0, publishedApps=[], publishedSettings={...defaults};
+function rememberPublished(){publishedApps=structuredClone(apps);publishedSettings={...settings};try{localStorage.setItem("lifecare-offline-policy-v1",JSON.stringify({tools:builtins.filter(t=>settings[t.key]).map(t=>t.id),theme:settings.theme,privacyMode:settings.privacyMode,idleMinutes:settings.idleMinutes,features:featurePolicy(),brand:{name:settings.brandName,color:settings.brandColor,tagline:settings.brandTagline},saved:Date.now()}));}catch{}}
+function discardDraft(){apps=structuredClone(publishedApps);applySettings(publishedSettings);dirty=false;}
+async function load() {
+  if (loading || editing) return;
+  loading=true; $("#refresh").disabled=true;
+  try {
+    const d = await api("GET");
+    if (!Array.isArray(d.apps) || !d.settings) throw Error();
+    apps=d.apps; admin=!!d.admin; workspaceRevision=d.revision||""; auditHistory=admin&&Array.isArray(d.history)?d.history:[]; applySettings(d.settings); loadErr=false; dirty=false; lastLoaded=Date.now(); rememberPublished();
+    // Existing app tabs are not silently closed, so unsaved work is preserved.
+  } catch { loadErr=true; toast("Couldn’t refresh the shared workspace",1); }
+  finally { loading=false; $("#refresh").disabled=false; }
+  render(); if(settings.statusChecks&&navigator.onLine)checkAll();
+}
+$("#refresh").onclick=load;$("#status-manual").onclick=()=>{if(navigator.onLine)checkAll();else toast("Internet required for website checks",1);};
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && !editing && Date.now()-lastLoaded>60000) load(); });
+addEventListener("pageshow",e=>{ if(e.persisted && !editing) load(); });
+
+// ---- Embedding help and install ----
+$("#wfix").onclick = async () => {
+  const s = `/*\n  Content-Security-Policy: frame-ancestors 'self' ${location.origin}\n`;
+  try { await navigator.clipboard.writeText(s); toast("Copied. Put it in the app’s _headers file, remove any X-Frame-Options, redeploy that app."); }
+  catch { prompt("Copy this into the app’s _headers file:", s); }
+};
+$("#wtab").onclick = async () => {
+  const a = apps.find(x => x.id === active); if (!a) return;
+  if (!admin || editing || loading || saving) { toast("Finish editing before changing the published opening method",1); return; }
+  const next = apps.map(x=>x.id===a.id?{...x,mode:"tab"}:x);
+  try { const d = await api("PUT", { apps:next, revision:workspaceRevision }); if (d.ok) { workspaceRevision=d.revision||""; apps = d.apps; auditHistory=Array.isArray(d.history)?d.history:[]; applySettings(d.settings); rememberPublished(); toast("This app will now open in a new tab"); } else toast(d.error || "Couldn’t save", 1); }
+  catch { toast("Network error", 1); }
+};
+let deferredInstall;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; $("#install").hidden = false; });
+addEventListener("appinstalled", () => { $("#install").hidden = true; });
+$("#install").onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $("#install").hidden = true; };
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (isIOS && !standalone) $("#iostip").hidden = false;
+$("#iosx").onclick = () => { $("#iostip").hidden = true; };
+
+let cameraStream = null;
+const cameraPreview = $("#camera-preview");
+function stopCameraTest() { if (cameraStream) cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; cameraPreview.srcObject=null; cameraPreview.hidden=true; $("#camera-stop").hidden=true; }
+function deviceReport(extra="") { const installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true; $("#device-report").textContent=`HTTPS/secure: ${isSecureContext ? "Yes":"No"}\nCamera API: ${navigator.mediaDevices?.getUserMedia ? "Available":"Unavailable"}\nInstalled/standalone: ${installed ? "Yes":"No"}\nNative fullscreen: ${document.documentElement.requestFullscreen ? "Available":"Immersive fallback"}`+(extra?`\nCamera: ${extra}`:""); }
+deviceReport();
+$("#camera-test").onclick=async()=>{stopCameraTest();try {if(!navigator.mediaDevices?.getUserMedia)throw Error("Camera API unavailable; HTTPS required");cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});cameraPreview.srcObject=cameraStream;cameraPreview.hidden=false;$("#camera-stop").hidden=false;deviceReport("Permission granted; preview active");cameraPreview.play().catch(()=>{});}catch(e){deviceReport(e.name==="NotAllowedError"?"Permission denied; check browser settings":e.message||e.name);}};
+$("#camera-stop").onclick=()=>{stopCameraTest();deviceReport("Stopped");};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopCameraTest();});addEventListener("pagehide",stopCameraTest);addEventListener("pageshow",()=>deviceReport());
+const iconHtml = a => a.icon && a.icon.startsWith("data:image/")
+  ? `<img src="${esc(a.icon)}" alt="">` : esc(a.icon || (a.name || "?").slice(0, 1));
+
+function render() {
+  $("#hdr").innerHTML = admin
+    ? `<button id="ed" title="Enter or leave app editing mode">${editing ? "Done" : "Edit"}</button><button id="lo" title="Sign out of admin mode">Log out</button>`
+    : `<button id="ad" title="Sign in as administrator">Admin</button>`;
+  if ($("#ed")) $("#ed").onclick = () => {
+    if (loading || saving) return;
+    if (editing && dirty && !confirm("Discard unsaved changes?")) return;
+    if (editing) { discardDraft(); editing = false; render(); load(); } else { resetEditor(); editing = true; render(); }
+  };
+  if ($("#lo")) $("#lo").onclick = async () => { if (loading || saving) return; if(editing && dirty && !confirm("Discard unsaved changes?"))return; try {const d=await api("POST", { action: "logout" }); if(!d.ok)throw Error(); discardDraft(); admin=false; editing=false; apps=apps.filter(a=>!a.hidden); rememberPublished(); render(); load();}catch{toast("Could not log out",1);} };
+  if ($("#ad")) $("#ad").onclick = () => { $("#modal").style.display = "flex"; $("#lerr").textContent = ""; $("#pw").value = ""; $("#pw").focus(); };
+  $("#tools").style.display = $("#chips").style.display = $("#overview").style.display = editing ? "none" : ""; $("#device-check").hidden=editing; $("#offline-entry").hidden=editing; if(editing)stopCameraTest();
+  $("#workspace-nav").hidden=editing; editing ? renderEditor() : renderGrid();
+}
+
+const builtins=[{id:'browser-ai',name:'Browser AI Studio',icon:'✨',desc:'Background removal, correction and AI upscale on this device',key:'toolsBrowserAI'},{id:'online-ai',name:'Online AI Image Studio',icon:'✨',desc:'Optional cloud AI for non-confidential images',key:'toolsOnlineAI'},{id:'design',name:'Design Studio',icon:'🎨',desc:'Create posters, edit layers and extract images',key:'toolsDesign'},{id:'image',name:'Image Studio',icon:'🖼️',desc:'Resize, upscale and enhance',key:'toolsImage'},{id:'pdf',name:'PDF Studio',icon:'📄',desc:'Edit and manage PDF pages',key:'toolsPdf'},{id:'finance',name:'Personal Finance & Tax',icon:'💰',desc:'Malaysia salary, PCB estimate, income tax and reliefs',key:'toolsCalc'},{id:'calc',name:'Calculators',icon:'🧮',desc:'Percentage, SST, BMI and dates',key:'toolsCalc'},{id:'text',name:'Text Studio',icon:'📝',desc:'Clean, compare and convert text',key:'toolsText'},{id:'excel',name:'Excel Studio',icon:'📊',desc:'Compare lists, clean and export spreadsheets',key:'toolsExcel'},{id:'codes',name:'QR & Barcode Studio',icon:'🔳',desc:'Generate, verify and scan codes',key:'toolsCodes'},{id:'scan',name:'Scan Studio',icon:'📷',desc:'Capture documents and export PDF',key:'toolsScan'},{id:'files',name:'File Studio',icon:'📦',desc:'ZIP, bulk rename and duplicate checking',key:'toolsFiles'},{id:'word',name:'Word Studio',icon:'📝',desc:'Create formatted documents',key:'toolsWord'}];
+const operations=[{id:'sample-tally',name:'Sample Tally',icon:'📋',desc:'Screening sample reconciliation · shared staff tally',key:'toolsSampleTally'}];
+function renderOperations(){if(loadErr||!lastLoaded||!settings.toolsSampleTally||settings.privacyMode!=='standard'||(q&&!/sample tally screening barcode urine reconciliation operations staff/.includes(q.toLowerCase().trim())))return;const section=document.createElement('details');section.className='workspace-section';section.dataset.section='operations';section.open=sectionOpen.operations||!!q;section.innerHTML='<summary>Screening &amp; Operations<small>Authorized staff · shared backend</small></summary><div class="grid"><button class="app" id="open-sample-tally"><div class="ico">📋</div><div class="nm">Sample Tally</div><div class="ct">Scan and reconcile samples</div></button></div>';$('#main').prepend(section);section.ontoggle=()=>{if(section.isConnected&&view==='home'&&!q)sectionOpen.operations=section.open};$('#open-sample-tally').onclick=()=>location.href='/sample-tally/index.html';}
+const functionKeywords={'browser-ai':'AI background removal subject restore erase mask upscale enhancement deblur', 'online-ai':'AI automatic background removal extract subject upscale erase generative fill expand outpaint replace generate poster',design:'poster Canva crop background remove cutout magic wand QR group layers gradient template certificate SVG',image:'resize upscale compress metadata GPS watermark sharpen',pdf:'merge split sign redact metadata convert Word Excel search compare pages font watermark',finance:'income salary wage PCB MTD EPF KWSP SOCSO PERKESO EIS tax relief LHDN HASiL refund',calc:'BMI age SST calculator discount tax date',text:'case count deduplicate replace extract email',excel:'spreadsheet namelist compare formula conditional formatting pivot CSV',codes:'QR barcode label print scanner',scan:'camera document perspective shadow edge scan PDF',files:'zip extract rename duplicate',word:'DOCX mail merge table page layout letter'};
+function renderBuiltins(){
+  const list=builtins.filter(t=>settings[t.key]&&(!q||`${t.name} ${t.desc} ${functionKeywords[t.id]||''}`.toLowerCase().includes(q.toLowerCase())));
+  if(!list.length||loadErr||!lastLoaded)return;
+  const section=document.createElement('details');section.className='workspace-section builtin-section';section.dataset.section='tools';section.open=view==='tools'||sectionOpen.tools||!!q;section.innerHTML=`<summary>Productivity Tools · ${list.length}<small>Local productivity tools and optional online image AI</small></summary><div class="grid layout-${esc(layout)} card-${esc(cards)}">${list.map(t=>`<button class="app" data-tool="${t.id}" title="Open ${t.name} inside the workspace"><div class="ico">${t.icon}</div><div class="nm">${t.name}</div><div class="ct">${t.desc}</div></button>`).join('')}</div>`;
+  $('#main').append(section);section.ontoggle=()=>{if(section.isConnected&&view==='home'&&!q)sectionOpen.tools=section.open;};section.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{const t=list.find(t=>t.id===b.dataset.tool);if(t.id==='finance'){location.href='/finance/index.html';return;}if(t.id==='browser-ai'){if(settings.privacyMode!=='standard'){location.href='/offline-tools/index.html';return;}location.href='/image-local/index.html';return;}if(t.id==='online-ai'){openApp({id:'builtin:online-ai',name:t.name,mode:'frame',url:location.origin+'/ai/index.html',builtin:true});return;}if(settings.privacyMode!=='standard'){location.href='/offline-tools/index.html';return;}openApp({id:'builtin:'+t.id,name:t.name,mode:'frame',url:location.origin+'/studio/index.html?tool='+t.id+'&theme='+encodeURIComponent(settings.theme)+(settings.privacyMode==='restricted'?'&private=1':settings.privacyMode==='offline'?'&offline=1':''),builtin:true});});
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;q='';$('#q').value='';renderGrid();});
+function renderGrid() {
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  $('#tools').style.display=view==='privacy'?'none':'';$('#chips').style.display=['home','apps'].includes(view)?'':'none';$('#overview').style.display=view==='home'?'':'none';$('#offline-entry').hidden=view!=='privacy';$('#device-check').hidden=view!=='privacy';if(view!=='privacy')stopCameraTest();
+  if(view==='privacy'){$('#main').innerHTML='<section class="privacy-home"><h2>Privacy & offline preparation</h2><p>Prepare software before selecting files. Network-restricted mode can keep Wi-Fi on; fully offline mode provides stronger isolation.</p><p>No cloud document storage. Use an approved device and non-synced download folder.</p><a class="btn" href="/offline-tools/index.html" title="Open the software preparation centre">Open privacy centre →</a></section>';return;}
+  const visible = apps.filter(a=>!a.hidden || admin);
+  $("#overview").innerHTML = `<h2>Shared workspace</h2><p>${visible.filter(a=>!a.hidden).length} published apps · Managed by the administrator</p>${settings.announcement?`<aside class="announcement" role="note"><strong>📢 Announcement</strong><p>${esc(settings.announcement)}</p></aside>`:""}`;
+  const cats = [...new Set(visible.map(a=>a.category).filter(Boolean))].sort(), folders=[...new Set(visible.map(a=>a.folder).filter(Boolean))].sort();
+  if (!cats.includes(cat)) cat=""; if (!folders.includes(folderFilter)) folderFilter="";
+  const filter=(id,label,values,selected)=>values.length?`<label class="filter-field">${label}<select id="${id}" title="Filter apps by ${label.toLowerCase()}"><option value="">${label==="Category"?"All categories":"All folders"}</option>${values.map(v=>`<option value="${esc(v)}" ${v===selected?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`:"";
+  $("#chips").innerHTML=filter("category-filter","Category",cats,cat)+filter("folder-filter","Folder",folders,folderFilter);
+  if($("#category-filter"))$("#category-filter").onchange=e=>{cat=e.target.value;renderGrid();};
+  if($("#folder-filter"))$("#folder-filter").onchange=e=>{folderFilter=e.target.value;renderGrid();};
+  let list = visible.filter(a => (!cat || a.category === cat) && (!folderFilter || a.folder === folderFilter) &&
+    (a.name + " " + (a.category || "") + " " + (a.folder || "") + " " + (a.description || "")).toLowerCase().includes(q.toLowerCase()));
+  $("#main").innerHTML = list.length
+    ? `<div class="grid layout-${esc(layout)} card-${esc(cards)}">${list.map(a => `<div class="app ${a.hidden ? "dim" : ""}" role="button" tabindex="0" data-id="${esc(a.id)}">
+        <div class="ico">${iconHtml(a)}</div><div class="nm">${esc(a.name)}</div>
+        <div class="ct"><i class="dot ${status[a.id] || ""}" title="${status[a.id] || "not checked"}"></i>${esc(a.folder ? "📁 " + a.folder + " · " : "")}${esc(a.category || "")}${a.description ? " · " + esc(a.description) : ""}${a.hidden ? " · hidden" : ""}${embed[a.id] === "blocked" ? " · opens in tab" : ""}</div></div>`).join("")}</div>`
+    : loadErr && !apps.length ? '<div class="empty">Couldn’t load your apps.<br><br><button id="retry" title="Try loading your app list again">Retry</button></div>' : `<div class="empty">${apps.length ? "No matches." : "No apps yet." + (admin ? " Tap Edit to add one." : "")}</div>`;
+  if ($("#retry")) $("#retry").onclick = load;
+  document.querySelectorAll(".app").forEach(el => {el.onclick = () => openApp(apps.find(a => a.id === el.dataset.id));el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click();}};});
+  const main=$('#main');const appContent=document.createElement('details');appContent.className='workspace-section';appContent.dataset.section='apps';appContent.open=view==='apps'||sectionOpen.apps||!!q;const summary=document.createElement('summary');summary.innerHTML=`Applications · ${list.length}<small>Administrator-added websites and services</small>`;appContent.append(summary,...main.childNodes);appContent.ontoggle=()=>{if(appContent.isConnected&&view==='home'&&!q)sectionOpen.apps=appContent.open;};if(view!=='tools')main.append(appContent);if(view!=='apps')renderBuiltins();if(view==='home'||view==='apps')renderOperations();if(view==='home'){const controls=document.createElement('div');controls.className='workspace-controls';controls.innerHTML='<button id="expand-workspaces" title="Expand all dashboard sections">Expand all</button><button id="collapse-workspaces" title="Collapse sections without hiding any published applications">Collapse all</button>';main.prepend(controls);$('#expand-workspaces').onclick=()=>{sectionOpen={apps:true,tools:true,operations:true};main.querySelectorAll('details[data-section]').forEach(d=>d.open=true)};$('#collapse-workspaces').onclick=()=>{sectionOpen={apps:false,tools:false,operations:false};main.querySelectorAll('details[data-section]').forEach(d=>d.open=false)};}
+  if(tabs.length){const resume=document.createElement('div');resume.className='workspace-resume';tabs.forEach(t=>{const b=document.createElement('button');b.textContent='Resume '+t.name;b.title='Return to the open internal tab';b.onclick=()=>show(t.id);resume.append(b)});main.prepend(resume);}
+}
+
+let expandedApps=new Set(), editorQuery="", sharedOpen=false;
+function resetEditor(){expandedApps.clear();editorQuery="";sharedOpen=false;}
+function updateCard(row,open){const a=apps[Number(row.dataset.i)];if(!a)return; if(open)expandedApps.add(a.id);else expandedApps.delete(a.id);const b=row.querySelector(".edit-toggle");b.setAttribute("aria-expanded",String(open));b.title=open?"Collapse app settings (does not hide the app from visitors)":"Expand app settings";row.querySelector(".edit-body").hidden=!open;}
+function filterEditor(){const query=editorQuery.trim().toLowerCase();let count=0;document.querySelectorAll(".row[data-i]").forEach(row=>{const a=apps[Number(row.dataset.i)];row.hidden=!!query&&![a.name,a.category,a.folder,a.description,a.url].some(v=>String(v||"").toLowerCase().includes(query));if(!row.hidden)count++;const drag=row.querySelector(".drag");drag.disabled=!!query;drag.title=query?"Clear search to drag and reorder apps":"Drag to reorder this app";});$("#editor-count").textContent=`${count} of ${apps.length} apps · Tap a card to edit`;$("#editor-no-match").hidden=count!==0||!apps.length;}
+let emojiTarget=null;
+const emojiChoices=[["🩺","Stethoscope"],["🏥","Hospital"],["💊","Medicine"],["🧪","Laboratory"],["🩸","Blood"],["📋","Clipboard"],["📝","Form"],["📊","Chart"],["📅","Calendar"],["📁","Folder"],["📷","Camera"],["🔍","Search"],["💼","Work"],["👥","People"],["🗺️","Map"],["🚗","Car"],["🚆","Train"],["🎮","Games"],["🍔","Food"],["☕","Coffee"],["🛒","Shopping"],["🏠","Home"],["💡","Idea"],["⚙️","Settings"],["📱","Phone"],["💻","Computer"],["🌐","Website"],["🔗","Link"],["⭐","Star"],["❤️","Heart"],["🧙","Wizard"],["🐾","Pets"],["💰","Money"],["📚","Books"],["🎵","Music"],["✈️","Travel"]];
+function openEmoji(id){emojiTarget=id;$("#emoji-custom").value="";$("#emoji-dialog").showModal();}
+function applyEmoji(value){const a=apps.find(a=>a.id===emojiTarget);if(a){a.icon=value;dirty=true;renderEditor();}$("#emoji-dialog").close();emojiTarget=null;}
+$("#emoji-grid").innerHTML=emojiChoices.map(([v,n])=>`<button type="button" title="${n}" aria-label="${n}" data-emoji="${v}">${v}</button>`).join("");
+$("#emoji-grid").onclick=e=>{const b=e.target.closest("[data-emoji]");if(b)applyEmoji(b.dataset.emoji);};
+$("#emoji-close").onclick=()=>$("#emoji-dialog").close();
+$("#emoji-apply").onclick=()=>{const v=$("#emoji-custom").value.trim();if(v)applyEmoji(v.slice(0,8));else toast("Enter an emoji or letter first",1);};
+$("#emoji-clear").onclick=()=>applyEmoji("");
+$("#emoji-custom").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("#emoji-apply").click();}};
+function renderEditor() {
+  const sharedField=(key,label,options,note)=>`<label class="field"><span>${label}</span><select data-setting="${key}" title="${note}">${options.map(([v,n])=>`<option value="${v}" ${String(settings[key])===String(v)?"selected":""}>${n}</option>`).join("")}</select><small>${note}</small></label>`;
+  const field=(key,label,value,placeholder,note,max,wide=false)=>`<label class="field ${wide?"wide":""}"><span>${label}</span><input type="text" data-f="${key}" maxlength="${max}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${key==="category"?'list="category-suggestions"':key==="folder"?'list="folder-suggestions"':""}><small>${note}</small></label>`;
+  const suggestions=(key)=>[...new Set(apps.map(a=>a[key]).filter(Boolean))].map(v=>`<option value="${esc(v)}"></option>`).join("");
+  $("#main").innerHTML = `<div class="panel"><h2 class="editor-heading">Manage apps</h2><p class="editor-intro">Manage the same workspace for everyone. Changes are published only when you save.</p>
+    <section class="settings-card" aria-label="Workspace administration overview"><h3>Workspace overview</h3><p class="helptext">Current editor draft; not live usage or staff activity. Publish changes with Save changes.</p><p id="admin-overview-counts" role="status"></p><div class="bar"><button type="button" id="admin-refresh-monitoring">Refresh monitoring and email history</button><button type="button" id="admin-show-settings">Review tool settings</button></div></section><div class="bar editor-bar"><button id="add" title="Create a new app shortcut">+ Add app</button><button id="imp" title="Replace the draft app list from a JSON backup; review before saving">Restore</button><button id="exp" title="Download the app list and shared settings as a JSON backup">Backup</button><button class="primary" id="save" title="Publish the app list and shared settings for all visitors">Save changes</button></div>
+    <details class="settings-card shared-settings" id="shared-details" ${sharedOpen?"open":""}><summary title="Expand or collapse shared workspace settings">Shared appearance & behavior</summary><p class="helptext">Only administrators can change these settings. Everyone receives the published configuration.</p><div class="edit-fields">
+      ${sharedField("theme","Theme",[["light","Light"],["dark","Dark"],["ocean","Ocean"],["forest","Forest"]],"Choose one theme for all visitors.")}
+      ${sharedField("layout","Dashboard layout",[["grid","Grid"],["list","List"],["compact","Compact"]],"Set the same dashboard layout for all visitors.")}
+      ${sharedField("cards","App card size",[["normal","Normal"],["small","Small"],["large","Large"]],"Choose the shared app card size.")}
+      ${sharedField("wallpaper","Background",[["plain","Plain"],["soft","Soft blue"],["warm","Warm"]],"Set the same workspace background.")}
+      ${sharedField("privacyMode","Default document protection",[["standard","Local browser processing"],["restricted","Require network-restricted mode"],["offline","Require fully offline mode"]],"Routes tools through the protected preparation centre; not an access-control or firewall guarantee.")}
+      ${sharedField("idleMinutes","Preview lock timeout",[[2,"2 minutes"],[5,"5 minutes"],[10,"10 minutes"],[15,"15 minutes"]],"Hide previews after inactivity; does not authenticate users.")}
+      <label class="field"><span>Automatic website status checks</span><select data-setting="statusChecks"><option value="false" ${!settings.statusChecks?'selected':''}>Off</option><option value="true" ${settings.statusChecks?'selected':''}>On</option></select><small>Off reduces server requests.</small></label>
+      ${sharedField("maxTabs","Maximum open tabs",Array.from({length:12},(_,i)=>[i+1,i+1]),"Limit the number of apps a visitor can open at once.")}
+    </div><h3 style="margin-top:16px">Built-in tools</h3><p class="helptext">Enable tools for everyone. Sample Tally is a separate authenticated online workflow; it is disabled by default and unavailable in restricted/offline workspace policies. Browser AI and cloud AI are independently optional and disabled by default. Browser AI runs locally but downloads models; cloud AI uses a personal provider key. Neither is for confidential images. Local document tools remain restricted. Offline copies are independent of hosted settings.</p><div class="edit-fields">${[...operations,...builtins].map(t=>[t.key,t.name]).map(([k,n])=>`<label class="field"><span>${n}</span><select data-setting="${k}" title="Show or hide this feature for visitors"><option value="true" ${settings[k]?'selected':''}>Enabled</option><option value="false" ${!settings[k]?'selected':''}>Disabled</option></select></label>`).join('')}</div><h3>Individual tool functions</h3><p class="helptext">Shared UI controls, not a security boundary. Existing offline copies can retain older policy.</p><div class="edit-fields">${Object.entries(featureNames).map(([k,n])=>`<label class="field"><span>${n}</span><select data-setting="${k}"><option value="true" ${settings[k]?'selected':''}>Enabled</option><option value="false" ${!settings[k]?'selected':''}>Disabled</option></select></label>`).join('')}</div><h3>Shared design branding</h3><p class="helptext">Public branding presets for Design Studio templates. Do not enter client information. Staff can edit individual local designs.</p><div class="edit-fields"><label class="field"><span>Brand name</span><input data-setting="brandName" maxlength="60" value="${esc(settings.brandName)}" title="Name used in shared design templates"></label><label class="field"><span>Brand colour</span><input data-setting="brandColor" type="color" value="${esc(settings.brandColor)}" title="Default template colour"></label><label class="field wide"><span>Brand tagline</span><input data-setting="brandTagline" maxlength="140" value="${esc(settings.brandTagline)}" title="Default message in shared templates"></label></div><h3>Announcement</h3><label class="field"><span>Message for all visitors (optional)</span><textarea id="announcement-edit" maxlength="500" rows="3" placeholder="Publish a notice…">${esc(settings.announcement)}</textarea></label><p class="helptext">Clear the message and save to remove the announcement.</p></details>
+    <details class="editor-help"><summary>Configuration change history (last 50 saves)</summary><p>Admin configuration only. No document names, content, IP addresses or staff activity are recorded here. Shared-password admins cannot be identified individually.</p>${auditHistory.length?auditHistory.slice().reverse().map(e=>`<p>${esc(new Date(e.at).toLocaleString())} · Added ${Number(e.added)||0}, removed ${Number(e.removed)||0}, edited ${Number(e.edited)||0}${e.reordered?' · App order/list changed':''}<br>Settings: ${esc((e.settings||[]).join(', ')||'None')}</p>`).join(''):'<p>No recorded changes yet.</p>'}</details><details class="editor-help"><summary>What do the buttons do?</summary><p>Tap an app name to expand or collapse its settings. Collapsing does not hide the app from visitors or discard changes. Drag or use ↑ / ↓ to reorder apps. Logo uploads an image. Emoji opens an icon picker. Preview opens the linked website inside the launcher. Remove deletes the shortcut after you save. Category filters by app type; folder filters by workspace.</p></details>
+    <details class="editor-help"><summary>System error monitoring</summary><p>Recent server failures only. No participant records, passwords, request content or IP addresses. Up to 100 recent references.</p><button type="button" id="diagnostics-refresh">Refresh error report</button><p id="diagnostics-summary" role="status">Refresh to check recent failures.</p><pre id="diagnostics-report" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere">Not loaded.</pre></details>
+    <details class="editor-help"><summary>Administrator email delivery history</summary><p>Provider status only; no email addresses, message content or participant data. Recent 30 days.</p><button type="button" id="alert-history-refresh">Refresh email history</button><pre id="alert-history-report" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere">Not loaded.</pre></details><datalist id="category-suggestions">${suggestions("category")}</datalist><datalist id="folder-suggestions">${suggestions("folder")}</datalist>
+    <div class="editor-list-tools"><input type="text" id="editor-search" value="${esc(editorQuery)}" placeholder="Find an app…" aria-label="Search apps in editor" autocomplete="off"><button id="expand-all" title="Expand every app editor">Expand all</button><button id="collapse-all" title="Collapse every app editor without hiding published apps">Collapse all</button></div><p id="editor-count" class="editor-count" aria-live="polite"></p><div id="editor-no-match" class="editor-no-match" hidden>No matching apps. Clear the search to see all apps.</div><div id="editor-rows">
+    ${apps.map((a,i)=>`<div class="row" data-i="${i}">
+      <div class="edit-head"><button type="button" class="edit-toggle" aria-expanded="${expandedApps.has(a.id)}" aria-controls="app-fields-${i}" title="${expandedApps.has(a.id)?"Collapse app settings":"Expand app settings"}"><span class="ico">${iconHtml(a)}</span><span class="edit-title"><strong>${esc(a.name||"New app")}</strong><small>App ${i+1} · ${a.hidden?"Hidden from visitors":"Visible to everyone"}</small></span><span class="chev" aria-hidden="true">⌄</span></button><button class="drag" data-drag="${i}" title="Drag to reorder this app" aria-label="Drag to reorder this app">⠿</button></div>
+      <div class="edit-body" id="app-fields-${i}" ${expandedApps.has(a.id)?"":"hidden"}><div class="edit-actions"><button data-up="${i}" title="Move app up" ${i===0?"disabled":""}>↑ Up</button><button data-dn="${i}" title="Move app down" ${i===apps.length-1?"disabled":""}>↓ Down</button><button data-img="${i}" title="Upload a custom app logo">Logo</button><button data-ic="${i}" title="Choose an emoji or letter for the app icon">Emoji</button><button data-pv="${i}" title="Preview the linked website inside the launcher">Preview ↗</button></div>
+      <div class="edit-fields">${field("name","App name",a.name,"e.g. LifeCare Form","Shown on the dashboard.",60,true)}
+      ${field("category","Category (optional)",a.category,"e.g. Forms","App type; use to filter similar apps.",30)}
+      ${field("folder","Folder (optional)",a.folder,"e.g. LifeCare","Workspace or collection; use to filter related apps.",40)}
+      ${field("description","Description (optional)",a.description,"e.g. Create and manage forms","Short text shown below the app name.",160,true)}
+      ${field("url","Website URL",a.url,"https://yourapp.netlify.app","Public HTTPS address to open.",2048,true)}
+      <label class="field wide"><span>Opening method</span><select data-f="mode"><option value="frame" ${a.mode!=="tab"?"selected":""}>Open inside launcher</option><option value="tab" ${a.mode==="tab"?"selected":""}>Open in new tab</option></select><small>Keep apps inside My Apps, or open externally if a website blocks embedding.</small></label></div>
+      <div class="edit-bottom"><label><input type="checkbox" data-f="hidden" ${a.hidden?"checked":""}> Hidden from visitors</label><button class="danger" data-del="${i}" title="Remove this shortcut after saving; the original website is not deleted">Remove app</button></div></div></div>`).join("")||'<div class="empty">No apps yet. Choose Add app to get started.</div>'}</div></div>`;
+  const overviewCounts=()=>{const node=$("#admin-overview-counts");if(node)node.textContent=`${apps.filter(a=>!a.hidden).length} visible shortcuts · ${apps.filter(a=>a.hidden).length} hidden · ${[...operations,...builtins].filter(t=>settings[t.key]).length} enabled tools · ${dirty?'Unsaved changes':'No unsaved changes'}`;};
+  overviewCounts();
+  $("#main").onchange=$("#main").oninput=()=>queueMicrotask(overviewCounts);
+  $("#admin-show-settings").onclick=()=>{const el=$("#shared-details");el.open=true;el.scrollIntoView({block:'start'});};
+  $("#admin-refresh-monitoring").onclick=()=>{for(const id of ['diagnostics-refresh','alert-history-refresh']){const el=$('#'+id);el.closest('details').open=true;if(!el.disabled)el.click();}};
+  $("#shared-details").ontoggle=e=>{sharedOpen=e.currentTarget.open;};
+  $("#editor-search").oninput=e=>{editorQuery=e.target.value;filterEditor();};
+  document.querySelectorAll(".edit-toggle").forEach(b=>b.onclick=()=>updateCard(b.closest(".row"),b.getAttribute("aria-expanded")!=="true"));
+  $("#diagnostics-refresh").onclick=async()=>{const out=$("#diagnostics-report"),btn=$("#diagnostics-refresh");btn.disabled=true;out.textContent="Loading…";try{const r=await fetch("/api/apps?diagnostics=1",{cache:"no-store",headers:{"X-Requested-With":"launcher"}});if(!r.ok)throw Error();const d=await r.json();const summary=d.summary;$("#diagnostics-summary").textContent=d.enabled&&summary?`${summary.attention?"Attention: repeated server failures. ":""}${summary.lastHourInSample} failures in the last hour among ${summary.sampleSize} recent recorded errors (sample, not total).`:"Persistent monitoring unavailable or disabled.";out.textContent=!d.enabled?"Persistent monitoring is not enabled.":!d.events.length?"No recent recorded server errors.":d.events.map(e=>`${new Date(e.recorded_at).toLocaleString()} · ${e.component} / ${e.route} · HTTP ${e.status} · ${e.elapsed_ms} ms\nReference: ${e.reference}`).join("\n\n");}catch{$("#diagnostics-summary").textContent="Monitoring status unavailable.";out.textContent="Could not load error report. Check your admin session and database configuration.";}finally{btn.disabled=false;}};
+  $("#alert-history-refresh").onclick=async()=>{const out=$("#alert-history-report"),btn=$("#alert-history-refresh");btn.disabled=true;out.textContent="Loading…";try{const r=await fetch("/api/apps?alert-history=1",{cache:"no-store",headers:{"X-Requested-With":"launcher"}});if(!r.ok)throw Error();const d=await r.json();out.textContent=!d.enabled?"Email history is disabled.":!d.events.length?"No recent alerts.":d.events.map(e=>new Date(e.alert_hour).toLocaleString()+" · "+e.delivery_status+" · "+e.provider_id+(e.checked_at?" · checked "+new Date(e.checked_at).toLocaleString():"")).join("\n");}catch{out.textContent="Email history unavailable.";}finally{btn.disabled=false;}};
+  $("#expand-all").onclick=()=>document.querySelectorAll(".row[data-i]").forEach(row=>updateCard(row,true));
+  $("#collapse-all").onclick=()=>document.querySelectorAll(".row[data-i]").forEach(row=>updateCard(row,false));
+  filterEditor();
+  $("#announcement-edit").oninput=e=>{settings.announcement=e.target.value;dirty=true;};
+  document.querySelectorAll("[data-setting]").forEach(el=>el.onchange=()=>{settings[el.dataset.setting]=["maxTabs","idleMinutes"].includes(el.dataset.setting)?Number(el.value):(el.dataset.setting.startsWith("tools")||el.dataset.setting==="statusChecks")?el.value==="true":el.value;dirty=true;});
+  document.querySelectorAll(".row").forEach(row => row.querySelectorAll("[data-f]").forEach(inp =>
+    inp.oninput = inp.onchange = () => { apps[row.dataset.i][inp.dataset.f] = inp.type === "checkbox" ? inp.checked : inp.value; dirty = true; if(inp.dataset.f==="name")row.querySelector(".edit-title strong").textContent=inp.value||"New app"; if(inp.dataset.f==="hidden")row.querySelector(".edit-title small").textContent=`App ${Number(row.dataset.i)+1} · ${inp.checked?"Hidden from visitors":"Visible to everyone"}`; }));
+  const mv = (i, d) => { const j = i + d; if (j < 0 || j >= apps.length) return; [apps[i], apps[j]] = [apps[j], apps[i]]; dirty = true; renderEditor(); };
+  document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => mv(+b.dataset.up, -1));
+  document.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => mv(+b.dataset.dn, 1));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const a = apps[b.dataset.del];
+    if (confirm(`Remove “${a.name || "this app"}”? This only applies after you tap Save.`)) { expandedApps.delete(a.id); apps.splice(b.dataset.del, 1); dirty = true; renderEditor(); }
+  });
+  document.querySelectorAll("[data-img]").forEach(b => b.onclick = () => { imgIdx = +b.dataset.img; $("#img").click(); });
+  document.querySelectorAll("[data-ic]").forEach(b => b.onclick = () => {
+    openEmoji(apps[+b.dataset.ic].id);
+  });
+  $("#add").onclick = () => { apps.push({ id: crypto.randomUUID(), name: "", category: "", folder: "", description: "", icon: "", url: "https://", mode: "frame", hidden: false }); dirty = true; editorQuery=""; expandedApps.add(apps.at(-1).id); renderEditor(); const row=$("#editor-rows .row:last-child");row?.scrollIntoView({block:"start"});row?.querySelector('[data-f="name"]')?.focus({preventScroll:true}); };
+  document.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => {
+    const a = apps[b.dataset.pv], u = checkUrl((a.url || "").trim());
+    if (!u) { toast("Enter a valid https:// link first", 1); return; }
+    openApp({ id: "preview-" + a.id, name: a.name || "Preview", url: u, mode: "frame" });
+  });
+  document.querySelectorAll("[data-drag]").forEach(h => h.onpointerdown = e => {
+    e.preventDefault(); h.setPointerCapture(e.pointerId);
+    if(editorQuery.trim())return; const row = h.closest(".row"), panel = row.parentNode; row.style.opacity = .5;
+    h.onpointermove = ev => {
+      const r = document.elementsFromPoint(ev.clientX, ev.clientY).map(x => x.closest(".row")).find(x => x && x !== row);
+      if (!r) return;
+      const rs = [...panel.querySelectorAll(".row")];
+      panel.insertBefore(row, rs.indexOf(row) < rs.indexOf(r) ? r.nextSibling : r);
+    };
+    h.onpointerup = h.onpointercancel = () => {
+      h.onpointermove = h.onpointerup = h.onpointercancel = null;
+      const order = [...panel.querySelectorAll(".row")].map(x => +x.dataset.i);
+      if (order.length===apps.length && order.some((v, k) => v !== k)) { apps = order.map(i => apps[i]); dirty = true; }
+      renderEditor();
+    };
+  });
+  $("#save").onclick = save;
+  $("#exp").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({apps,settings}, null, 2)], { type: "application/json" }));
+    a.download = "apps-backup-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+  };
+  $("#imp").onclick = () => $("#file").click();
+}
+
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (f.size > 2e6) throw new Error("File too large");
+    const d = JSON.parse(await f.text()), list = Array.isArray(d) ? d : d?.apps;
+    const parsedSettings = d?.settings && typeof d.settings === "object" ? {...defaults} : null;
+    if(parsedSettings){const choices={theme:["light","dark","ocean","forest"],layout:["grid","list","compact"],cards:["normal","small","large"],wallpaper:["plain","soft","warm"],privacyMode:["standard","restricted","offline"]};for(const [k,values] of Object.entries(choices))if(values.includes(d.settings[k]))parsedSettings[k]=d.settings[k];if(Number.isInteger(d.settings.maxTabs)&&d.settings.maxTabs>=1&&d.settings.maxTabs<=12)parsedSettings.maxTabs=d.settings.maxTabs;for(const k of Object.keys(defaults).filter(k=>k.startsWith("tools")))if(typeof d.settings[k]==="boolean")parsedSettings[k]=d.settings[k];if([2,5,10,15].includes(d.settings.idleMinutes))parsedSettings.idleMinutes=d.settings.idleMinutes;if(typeof d.settings.statusChecks==="boolean")parsedSettings.statusChecks=d.settings.statusChecks;if(typeof d.settings.announcement==="string")parsedSettings.announcement=d.settings.announcement.slice(0,500);}
+    if (!Array.isArray(list)) throw new Error("No app list found in that file");
+    const seen = new Set(), ok = []; let skipped = 0;
+    for (const a of list.slice(0, 100)) {
+      const u = a && typeof a === "object" ? checkUrl(String(a.url || "").trim()) : null, k = u && u.replace(/\/$/, "").toLowerCase();
+      if (!u || seen.has(k)) { skipped++; continue; }
+      seen.add(k);
+      const ic = String(a.icon || "");
+      ok.push({ id: String(a.id || crypto.randomUUID()).slice(0, 60), name: String(a.name || "App").slice(0, 60),
+        category: String(a.category || "").slice(0, 30), folder: String(a.folder || "").slice(0, 40), description: String(a.description || "").slice(0, 160), icon: ic.startsWith("data:image/") ? (ic.length <= 30000 ? ic : "") : ic.slice(0, 8),
+        url: u, mode: a.mode === "tab" ? "tab" : "frame", hidden: !!a.hidden });
+    }
+    if (list.length && !ok.length) throw new Error("No valid apps in that file");
+    apps = ok; resetEditor(); if (parsedSettings) settings=parsedSettings; dirty = true; renderEditor();
+    toast(`Imported ${ok.length}${skipped ? `, skipped ${skipped} invalid or duplicate` : ""}. Tap Save to keep it.`);
+  } catch (err) { toast(err instanceof SyntaxError || !err.message ? "That file isn’t valid JSON" : err.message, 1); }
+  e.target.value = "";
+};
+
+$("#img").onchange = e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || imgIdx < 0) return;
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement("canvas"); c.width = c.height = 96;
+    const s = Math.min(im.width, im.height);
+    c.getContext("2d").drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 96, 96);
+    apps[imgIdx].icon = c.toDataURL("image/webp", .85); dirty = true; renderEditor();
+  };
+  im.onerror = () => toast("Couldn’t read that image", 1);
+  im.src = URL.createObjectURL(f);
+};
+
+function checkUrl(u) {
+  try { const x = new URL(u); const h = x.hostname; return x.protocol === "https:" && !x.username && h.includes(".") && !/^[\d.]+$/.test(h) && !h.startsWith("[") && !/(^|\.)(localhost|local|internal|lan)$/i.test(h) ? x.href : null; }
+  catch { return null; }
+}
+function validate(list) {
+  const seen = new Set();
+  for (const [i, a] of list.entries()) {
+    if (!(a.name || "").trim()) return `App ${i + 1} needs a name`;
+    const u = checkUrl((a.url || "").trim()); if (!u) return `“${a.name}” needs a valid public https:// link`;
+    const k = u.replace(/\/$/, "").toLowerCase(); if (seen.has(k)) return `“${a.name}” has the same link as another app`;
+    seen.add(k); a.url = u;
+  }
+  return "";
+}
+function watch(t) {
+  t.slow = false; clearTimeout(t.w);
+  t.f.onload = () => { t.slow = false; clearTimeout(t.w); if (active === t.id) $("#warn").hidden = true; };
+  t.w = setTimeout(() => { t.slow = true; if (active === t.id) $("#warn").hidden = false; }, 8000);
+}
+async function save() {
+  const err = validate(apps); if (err) { toast(err, 1); return; }
+  if(!admin || saving)return;
+  const b = $("#save"); saving=true; b.disabled = true; b.textContent = "Saving…"; $("#main").inert=true;
+  try {
+    const d = await api("PUT", { apps, settings, revision:workspaceRevision });
+    if (d.ok) { workspaceRevision=d.revision||""; apps = d.apps; auditHistory=Array.isArray(d.history)?d.history:[]; applySettings(d.settings); rememberPublished(); dirty = false; editing = false; toast("Published for everyone ✓"); render(); if(settings.statusChecks&&navigator.onLine)checkAll(); return; }
+    toast(d.error || "Save failed", 1);
+    if (/log in/i.test(d.error || "")) { discardDraft(); admin = false; editing = false; apps=apps.filter(a=>!a.hidden); rememberPublished(); render(); }
+  } catch { toast("Network error, not saved", 1); } finally { saving=false; $("#main").inert=false; }
+  b.disabled = false; b.textContent = "Save changes";
+}
+
+$("#lf").onsubmit = async e => {
+  e.preventDefault();
+  const b = $("#ls"); b.disabled = true; b.textContent = "Checking…";
+  try {
+    const d = await api("POST", { action: "login", password: $("#pw").value });
+    if (d.ok) { $("#modal").style.display = "none"; await load(); toast("Logged in"); }
+    else $("#lerr").textContent = d.error || "Login failed";
+  } catch { $("#lerr").textContent = "Network error"; }
+  b.disabled = false; b.textContent = "Sign in";
+};
+$("#lc").onclick = () => $("#modal").style.display = "none";
+$("#q").oninput = e => { q = e.target.value; renderGrid(); };
+
+const tabs = []; let active = null;
+
+function openApp(a) {
+  if (!a) return;
+  if (a.mode === "tab" || embed[a.id] === "blocked") {
+    if (a.mode !== "tab") toast(`“${a.name}” doesn’t allow embedding, so it opened in a new tab`);
+    window.open(a.url, "_blank", "noopener"); return;
+  }
+  let t = tabs.find(x => x.id === a.id);
+  if (!t) {
+    if (tabs.length >= maxTabs) { toast(`Close a tab first (max ${maxTabs})`, 1); return; }
+    const f = document.createElement("iframe");
+    const targetOrigin=new URL(a.url,location.href).origin;
+    // Grant camera only to the selected app origin, never every nested or redirected origin.
+    const camera=a.builtin ? (['builtin:scan','builtin:codes'].includes(a.id)?"'self'":"'none'") : targetOrigin;
+    f.allow = `camera ${camera}; microphone 'none'; clipboard-write 'none'; geolocation 'none'; fullscreen ${targetOrigin}`; f.setAttribute("allowfullscreen", ""); f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = a.url; $("#frames").append(f);
+    t = { id: a.id, name: a.name, url: a.url, f, builtin:!!a.builtin }; tabs.push(t); if(!t.builtin)watch(t);
+  }
+  show(t.id);
+}
+function show(id) {
+  active = id; $("#viewer").style.display = "flex";
+  const t = tabs.find(x => x.id === id);
+  if (!t) { goHome(); return; }
+  tabs.forEach(x => {x.f.classList.toggle("on", x === t);if(x.builtin)x.f.contentWindow?.postMessage({type:x===t?"studio-visible":"studio-hidden"},location.origin);});
+  $("#vopen").href = t.url; $("#warn").hidden = !t.slow; $("#wtab").hidden = !admin; drawTabs(); $("#tabs .tab.on")?.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function drawTabs() {
+  $("#tabs").innerHTML = tabs.map(t => `<span class="tab ${t.id === active ? "on" : ""}"><button type="button" class="tab-name" data-t="${esc(t.id)}" title="Switch to ${esc(t.name)}" aria-pressed="${t.id===active}">${esc(t.name)}</button><button type="button" class="tab-close" data-x="${esc(t.id)}" title="Close this app tab" aria-label="Close ${esc(t.name)}">×</button></span>`).join("");
+}
+$("#tabs").onclick = e => {
+  const x = e.target.closest("[data-x]"), t = e.target.closest("[data-t]");
+  if (x) { const tb = tabs.find(k => k.id === x.dataset.x); if (confirm(`Close “${tb ? tb.name : "this app"}”? Anything unsaved in it will be lost.`)) closeTab(x.dataset.x); } else if (t) show(t.dataset.t);
+};
+function closeTab(id) {
+  const i = tabs.findIndex(x => x.id === id); if (i < 0) return; if(tabs[i].builtin)tabs[i].f.contentWindow?.postMessage({type:"studio-hidden"},location.origin);tabs[i].f.remove(); tabs.splice(i, 1);
+  if (!tabs.length) goHome(); else if (active === id) show(tabs[Math.max(0, i - 1)].id); else drawTabs();
+}
+function goHome() { tabs.filter(x=>x.builtin).forEach(x=>x.f.contentWindow?.postMessage({type:"studio-hidden"},location.origin)); $("#viewer").style.display = "none"; active = null; exitFs(); if (!editing) renderGrid(); }
+function enterFs() { $("#viewer").classList.add("imm"); const e=document.documentElement; if(e.requestFullscreen)e.requestFullscreen().catch(()=>toast("Immersive mode active")); else toast("Immersive mode active"); }
+function exitFs() { $("#viewer").classList.remove("imm"); if (document.fullscreenElement) document.exitFullscreen(); }
+$("#rl").onclick = () => { const t = tabs.find(x => x.id === active); if (t) { if(t.builtin&&!confirm("Reload this tool? Unsaved work will be lost."))return; t.f.src = t.url; if(!t.builtin)watch(t); $("#warn").hidden = true; } };
+addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+$("#home").onclick = goHome; $("#fs").onclick = enterFs; $("#exitfs").onclick = exitFs;
+
+
+async function checkAll() {
+  try { const response = await fetch("/api/status", {cache:"no-store"}); if (!response.ok) throw Error(); const j = await response.json(); embed = j._embed || {}; delete j._embed; Object.assign(status, j); } catch { toast("Status checks unavailable", 1); }
+  if (!editing) renderGrid();
+}
+
+addEventListener("keydown", e => {
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.key === "Escape") {
+    if ($("#emoji-dialog").open) return;
+    if ($("#modal").style.display === "flex") $("#modal").style.display = "none";
+    else if ($("#viewer").classList.contains("imm")) exitFs();
+    else if (active) goHome();
+  } else if (e.altKey && /^[1-9]$/.test(e.key)) {
+    const t = tabs[e.key - 1]; if (t) { e.preventDefault(); show(t.id); }
+  } else if (e.key === "/" && !typing && !active && !editing) { e.preventDefault(); $("#q").focus(); }
+});
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(reg=>{
+ const notice=()=>{const el=document.getElementById('platform-update');if(el)el.hidden=false;document.querySelectorAll('iframe').forEach(f=>{try{if(new URL(f.src,location.href).origin===location.origin)f.contentWindow?.postMessage({type:'lifecare-update'},location.origin)}catch{}});};
+ if(reg.waiting&&navigator.serviceWorker.controller)notice();
+ reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)notice();});});
+}).catch(() => {});
+if(!navigator.onLine)location.replace("/offline-tools/index.html");else load();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {displayWorkingValue} from '../public/studio/report-workbook.mjs';
+import {wordRunTextXml} from '../public/studio/data.mjs';
+import {nudgeSelection} from '../public/studio/design-core.mjs';
+test('grid number formatting preserves raw data and leading-zero identifiers',()=>{for(const [v,f,expected] of [[1234.5,'"RM" #,##0.00','RM 1,234.50'],['0.125','0.00%','12.50%'],['-1234.567','#,##0.00','-1,234.57'],['00123','0.00','00123'],['1234567890123456','0','1234567890123456'],['#ERROR: bad','0.00','#ERROR: bad'],['','0.00',''],[42,'[Red]0','42'],['001.25','0.00%','001.25']])assert.equal(displayWorkingValue(v,{numFmt:f}),expected);});
+test('DOCX run text safely serializes real tabs and line breaks',()=>{assert.equal(wordRunTextXml('A\tB\r\n<&\u0001'),'<w:t xml:space="preserve">A</w:t><w:tab/><w:t xml:space="preserve">B</w:t><w:br/><w:t xml:space="preserve">&lt;&amp;</w:t>');});
+test('nudge keeps groups intact, preserves originals, and refuses locked members and coordinate overflow',()=>{const l=[{id:1,x:10,y:20,group:'G'},{id:2,x:40,y:50,group:'G'},{id:3,x:0,y:0}];const n=nudgeSelection(l,1,10,-1);assert.deepEqual(n.map(x=>[x.x,x.y]),[[20,19],[50,49],[0,0]]);assert.equal(l[0].x,10);assert.throws(()=>nudgeSelection([l[0],{...l[1],locked:true}],1,1,0),/unlock/);assert.throws(()=>nudgeSelection([{id:1,x:8192,y:0}],1,1,0),/limits/);});

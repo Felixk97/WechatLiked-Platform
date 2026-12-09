@@ -1,0 +1,22 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseCSV,csv,transform,safeName,xml} from '../public/studio/data.mjs';import {normalizeSettings} from '../netlify/lib/workspace.mjs';
+test('quoted CSV and CRLF parsing',()=>assert.deepEqual(parseCSV('Name,Note\r\n"A, B","a""b"\r\nC,"line\n2"'),[['Name','Note'],['A, B','a"b'],['C','line\n2']]));
+test('compare normalized keys, empty keys and header order',()=>assert.deepEqual(transform([['ID','Name'],['A','Alice'],['B','Bob'],['','Unknown']],[['Name','id'],['Alice',' a ']],'compare',0),[['ID','Name','Match status'],['A','Alice','Matched'],['B','Bob','Missing'],['','Unknown','Empty key']]));
+test('dedup retains missing identifiers',()=>assert.deepEqual(transform([['ID'],['a'],[' A '],[''],[''] ],[],'dedup',0),[['ID'],['a'],[''],['']]));
+test('merge header check',()=>{assert.throws(()=>transform([['ID']],[['Name']],'merge',0));assert.deepEqual(transform([['ID'],['a']],[['ID'],['b']],'merge',0),[['ID'],['a'],['b']])});
+test('CSV formula and file name safety',()=>{assert.equal(csv([['=1+1']]),'"\'=1+1"');assert.equal(safeName('../a/b'),'__a_b');assert.equal(xml('<a&b>'),'&lt;a&amp;b&gt;')});
+test('shared announcement normalized, tool disable preserved',()=>{const s=normalizeSettings({announcement:' x '.repeat(300),toolsExcel:false,toolsWord:false});assert.equal(s.announcement.length,500);assert.equal(s.toolsExcel,false);assert.equal(s.toolsWord,false)});
+
+import {sortRows,filterRows,summary,mergeTemplate} from '../public/studio/data.mjs';
+test('natural sort, filter and numeric summary',()=>{const a=[['ID','Price'],['B2','10'],['b10','20'],['a1','not numeric'],['B1','']];assert.deepEqual(sortRows(a,0).slice(1).map(r=>r[0]),['a1','B1','B2','b10']);assert.deepEqual(filterRows(a,0,' b ').slice(1).map(r=>r[0]),['B2','b10','B1']);assert.deepEqual(summary(a,1),{count:3,numeric:2,sum:30,average:15,min:10,max:20});assert.equal(a[1][0],'B2')});
+test('mail merge handles literal data, missing and duplicate fields',()=>{assert.equal(mergeTemplate('Dear {{ Name }} — {{ID}}',['Name','ID'],['A & B','001']),'Dear A & B — 001');assert.throws(()=>mergeTemplate('{{Missing}}',['Name'],['A']));assert.throws(()=>mergeTemplate('{{Name}}',['Name','Name'],['A','B']));assert.equal(mergeTemplate('{{Name}}',['Name'],['{{ID}}']),'{{ID}}')});
+
+import {aggregateFormula} from '../public/studio/data.mjs';
+test('safe explicit aggregate formulas',()=>{const rows=[['name','price'],['a','2'],['b','4'],['c','text']];assert.equal(aggregateFormula(rows,'=SUM(B2:B4)'),6);assert.equal(aggregateFormula(rows,'AVERAGE(B2:B4)'),3);assert.equal(aggregateFormula(rows,'COUNT(B2:B4)'),2);assert.equal(aggregateFormula(rows,'COUNTA(B2:B4)'),3);assert.throws(()=>aggregateFormula(rows,'=IMPORTXML("https://example.test")'));assert.throws(()=>aggregateFormula(rows,'SUM(A2:B4)'));});
+
+import {calculateFormula,pivotSummary,pdfTextRows,removeColorPixels} from '../public/studio/data.mjs';
+test('restricted arithmetic supports cell references and rejects executable or invalid expressions',()=>{const rows=[['Group','Value'],['A','2'],['A','4'],['B','3']];assert.equal(calculateFormula(rows,'=(B2+B3)*2'),12);assert.equal(calculateFormula(rows,'=B2/-2'),-1);for(const f of ['1/0','alert(1)','B1','B9','1 2','2**3','SUM(B2:B9)'])assert.throws(()=>calculateFormula(rows,f));});
+test('grouped summaries count rows and aggregate valid numeric values',()=>assert.deepEqual(pivotSummary([['Group','Value'],['A','2'],['A','4'],['A','x'],['B','3']],0,1),[['Group','Rows','Numeric values','Sum','Average'],['A',3,2,6,3],['B',1,1,3,3]]));
+test('PDF text rows are ordered by vertical position and then x',()=>assert.deepEqual(pdfTextRows([{str:'B',transform:[1,0,0,1,30,99]},{str:'C',transform:[1,0,0,1,1,70]},{str:'A',transform:[1,0,0,1,1,100]}]),[['A','B'],['C']]));
+test('solid-colour removal changes alpha only for matching pixels',()=>{const d=new Uint8ClampedArray([255,255,255,255,0,0,0,255,245,245,245,255]);removeColorPixels(d,255,255,255,10);assert.deepEqual([...d],[255,255,255,0,0,0,0,255,245,245,245,0]);});
+import {matchHighlight} from '../public/studio/data.mjs';
+test('conditional highlighting matches text and finite numeric values only',()=>{assert.equal(matchHighlight(' Matched ','equals','matched'),true);assert.equal(matchHighlight('pending review','contains','review'),true);assert.equal(matchHighlight('100','gt','99'),true);assert.equal(matchHighlight('','lt','2'),false);assert.equal(matchHighlight('bad','lt','2'),false);assert.equal(matchHighlight('100','gt',''),false)});

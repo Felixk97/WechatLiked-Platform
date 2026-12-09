@@ -1,0 +1,1 @@
+export function lockedSize(width,height,value,axis='width',maxSide=10000){if(![width,height,value,maxSide].every(n=>Number.isFinite(n)&&n>0)||!['width','height'].includes(axis))throw Error('Invalid dimensions');const f=Math.min(value/(axis==='width'?width:height),maxSide/Math.max(width,height));return [Math.max(1,Math.round(width*f)),Math.max(1,Math.round(height*f))];}

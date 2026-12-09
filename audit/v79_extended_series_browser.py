@@ -1,0 +1,32 @@
+"""Isolated Chromium DOM fixture using actual Studio modules; no network/vendor libraries.
+Tests UI and CSV/working-sheet operations, not the production module loader or XLSX/PDF/DOCX exports.
+"""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import json,re
+root=Path(__file__).resolve().parents[1]/'public'
+html=(root/'studio/index.html').read_text().replace('<link rel="stylesheet" href="studio.css">','').replace('<script type="module" src="studio.mjs"></script>','')
+def wrap(name,tool):
+    src=(root/'studio'/f'{name}.mjs').read_text();exports=re.findall(r'^export (?:async )?(?:function|const|let|class) (\w+)',src,re.M)
+    src=re.sub(r"^import \{([^}]+)\} from './([^']+)\.mjs';",lambda m:'const {'+m[1]+'}=globalThis.__modules['+json.dumps(m[2])+'];',src,flags=re.M)
+    src=re.sub(r'^export (?=(?:async )?(?:function|const|let|class) )','',src,flags=re.M)
+    if name=='studio':src=src.replace('new URLSearchParams(location.search)','new URLSearchParams("?tool='+tool+'")').replace("const offlineHost=['127.0.0.1','localhost','[::1]'].includes(location.hostname);",'const offlineHost=true;').replace("await import('./more.mjs')","globalThis.__modules.more").replace("await import('./design.mjs')","globalThis.__modules.design").replace("await import('./advanced-core.mjs')","globalThis.__modules['advanced-core']").replace("await script('/studio/vendor/pdf-lib.min.js')","await Promise.resolve()").replace("await import('/studio/vendor/pdf.mjs')","globalThis.__mockPDFJS")
+    return '(async()=>{'+src+'\nreturn {'+','.join(exports)+'};})()'
+def load(browser,tool):
+    page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_default_timeout(3500);page.set_content(html);page.add_style_tag(content=(root/'studio/studio.css').read_text());page.evaluate("""()=>{globalThis.__modules={};class MockDoc{constructor(n=8,angles=[]){this.n=n;this.angles=Array.from({length:n},(_,i)=>angles[i]||0);globalThis.mockDoc=this;}getPageCount(){return this.n;}save(){return Promise.resolve(new Uint8Array([this.n,...this.angles.map(a=>a/90)]));}getPageIndices(){return Array.from({length:this.n},(_,i)=>i);}getPage(i){return {getRotation:()=>({angle:this.angles[i]}),setRotation:r=>{this.angles[i]=r.angle}};}removePage(){this.n--;} }globalThis.PDFLib={degrees:angle=>({angle}),PDFDocument:{load:async data=>new MockDoc(data instanceof Uint8Array?data[0]:8,data instanceof Uint8Array?Array.from(data.slice(1),x=>x*90):[])}};globalThis.__mockPDFJS={GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve({getPage:async()=>({getViewport:({scale})=>({width:200*scale,height:300*scale}),render:()=>({promise:Promise.resolve(),cancel(){}})}),destroy:async()=>{}})})};}""")
+    for name in ['data','formula','report-workbook','native-pivot','design-core','resize-core','advanced-core','more','design','studio']:page.evaluate('async()=>{globalThis.__modules['+json.dumps(name)+']=await '+wrap(name,tool)+';}')
+    return page,errors
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,executable_path=__import__('browser_runtime').chromium_executable(),args=['--no-sandbox','--disable-dev-shm-usage'])
+    page,errors=load(b,'excel');page.get_by_role('button',name='New',exact=True).click()
+    for cell,value in [('B2','0.10'),('B3','0.20'),('C2','2028-02-28'),('C3','2028-02-29')]:
+        page.get_by_label(cell,exact=True).fill(value);page.get_by_label(cell,exact=True).press('Enter')
+    page.get_by_text('Fill values',exact=True).click();page.get_by_label('Fill range').fill('B2:B5');page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='Decimal series down',exact=True).click();assert page.get_by_label('B4',exact=True).inner_text()=='0.30';assert page.get_by_label('B5',exact=True).inner_text()=='0.40'
+    page.get_by_label('Fill range').fill('C2:C5');page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='Date series down',exact=True).click();assert page.get_by_label('C4',exact=True).inner_text()=='2028-03-01';assert page.get_by_label('C5',exact=True).inner_text()=='2028-03-02';page.get_by_role('button',name='Undo',exact=True).click();assert page.get_by_label('C4',exact=True).inner_text()=='';assert not errors,errors;page.close()
+    page,errors=load(b,'pdf');page.locator('#pdf-editor-section > summary').click();page.locator('#pdf').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF mock'});page.get_by_text('Page thumbnails & arrangement',exact=True).click();page.get_by_role('checkbox',name='Select page 2',exact=True).wait_for();page.get_by_role('checkbox',name='Select page 2',exact=True).check();page.get_by_role('checkbox',name='Select page 4',exact=True).check();page.get_by_role('button',name='Rotate selected anticlockwise').click();page.wait_for_function('globalThis.mockDoc.angles[1]===270 && globalThis.mockDoc.angles[3]===270');assert page.evaluate('mockDoc.angles')==[0,270,0,270,0,0,0,0];assert page.get_by_label('Page selection',exact=True).input_value()=='';page.get_by_role('button',name='Undo',exact=True).click();page.wait_for_function('globalThis.mockDoc.angles.every(a=>a===0)');assert not errors,errors;page.close()
+    page,errors=load(b,'codes');page.get_by_role('button',name='Scan codes',exact=True).click();page.get_by_text('Scan QR or barcode from an image instead',exact=True).click();page.evaluate("()=>{globalThis.BarcodeDetector=class{async detect(){return [{rawValue:'001234',format:'code_128'}]}};}")
+    import io
+    from PIL import Image
+    buf=io.BytesIO();Image.new('RGB',(100,100),'white').save(buf,format='PNG');data=buf.getvalue()
+    page.locator('#scan').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':data});page.get_by_role('button',name='Read code',exact=True).click();page.wait_for_function("document.querySelector('#decoded').value==='001234'");assert 'Barcode detected' in page.locator('#scan-title').inner_text();page.evaluate("()=>{globalThis.BarcodeDetector=class{async detect(){return [{rawValue:'111',format:'code_128'},{rawValue:'222',format:'code_128'}]}};}")
+    page.get_by_role('button',name='Read code',exact=True).click();page.wait_for_function("document.querySelector('#status').textContent.includes('Multiple codes detected')");assert page.locator('#decoded').input_value()=='';assert not errors,errors;page.close();b.close();print('PASS: date/decimal UI and undo; simulated PDF rotation and native barcode detector')
