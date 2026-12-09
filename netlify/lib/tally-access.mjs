@@ -9,8 +9,9 @@ const err=(message,status=400)=>reply({error:message},status);
 const fresh=()=>({v:randomUUID(),generation:randomUUID(),people:[],got:{},events:[],audit:[],ops:{},label:'',note:'',archived:false,archivedAt:null});
 const HISTORY_LIMIT=10000;
 const publicEvent=(id,s)=>({name:id,label:s.label,note:s.note,count:s.people.length,archived:s.archived,archivedAt:s.archivedAt??null,version:s.v});
+export const isValidAdminCode=code=>typeof code==='string'&&code.length>0&&code.length<=256&&code===code.trim()&&/^[\x20-\x7e]+$/.test(code);
 export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,state={users:[],events:[],operations:[]}}={}){
- if(typeof adminCode!=='string'||adminCode.length<16)throw Error('Configure synthetic admin code');
+ if(!isValidAdminCode(adminCode))throw Error('Configure a non-empty admin access code compatible with HTTP headers');
  const adminHash=hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
  const master={id:'master',name:'Master admin',role:'admin',expires:null};
  const can=(a,e)=>a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id);

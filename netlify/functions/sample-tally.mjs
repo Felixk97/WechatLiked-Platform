@@ -1,3 +1,4 @@
+import {isValidAdminCode} from '../lib/tally-access.mjs';
 import {createStaffAuth,verifyActiveInvitation} from '../lib/tally-auth.mjs';
 import {createSupabaseStore,createPersistentHandler} from '../lib/tally-persistent.mjs';
 import {withTallyDiagnostics} from '../lib/tally-diagnostics.mjs';
@@ -13,7 +14,7 @@ async function handle(req){
   // Public same-origin capability hint only; never returns keys, bindings or records.
   const route=url.pathname.split('/').pop();
   if(route==='auth-mode'){if(req.method!=='GET')return err('Method not allowed',405);return new Response(JSON.stringify({requireMfa:e.TALLY_REQUIRE_MFA==='true'}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
-  if(!/^[a-f0-9]{64}$/.test(e.TALLY_ADMIN_CODE||''))return err('Configure a randomly generated 32-byte admin code');
+  if(!isValidAdminCode(e.TALLY_ADMIN_CODE))return err('Configure a non-empty admin access code compatible with HTTP headers');
   if(!req.headers.get('x-code')||req.headers.get('x-code').length>256)return err('Invalid access',401);
   const {getStore}=await import('@netlify/blobs');const {settings}=await configuredWorkspace(getStore({name:'launcher',consistency:'strong'})).read();if(!settings.toolsSampleTally||settings.privacyMode!=='standard')return err('Sample Tally disabled by administrator',403);
   const mode=e.TALLY_STORAGE_MODE||'snapshot';
