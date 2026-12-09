@@ -18,6 +18,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Diagnose preview HTTP availability without credentials
+        run: |
+          node --input-type=module <<'JS'
+          const origins=['https://6b18fe844ee9cec1fe4b534d--appsplatform.netlify.app','https://lifecare-v145-netlify-preview--appsplatform.netlify.app'];
+          for(const origin of origins){
+            for(const path of ['/','/release.json']){
+              try{
+                const r=await fetch(origin+path,{method:'GET',credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(8000)});
+                const result={origin,path,status:r.status,type:r.headers.get('content-type'),cache:r.headers.get('cache-control'),authenticationRequired:r.status===401||r.status===403,redirect:r.status>=300&&r.status<400};
+                if(path==='/release.json'&&r.ok&&/^application\/json/i.test(result.type||'')){
+                  const reader=r.body.getReader();let bytes=0,parts=[];
+                  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>8192){await reader.cancel();break;}parts.push(Buffer.from(value));}if(bytes<=8192){const j=JSON.parse(Buffer.concat(parts).toString('utf8'));result.version=j.version;}}catch{}finally{reader.releaseLock();}
+                }else await r.body?.cancel();
+                console.log(JSON.stringify(result));
+              }catch(e){console.log(JSON.stringify({origin,path,error:e.cause?.code||e.name}));}
+            }
+          }
+          JS
       - name: Run public read-only acceptance checks
         run: |
           set -euo pipefail
