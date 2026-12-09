@@ -134,7 +134,8 @@ function flash(cls, title, sub, bc) {
   f.innerHTML = esc(title) + (bc ? '<span class="fc">' + esc(bc) + '</span>' : '') + (sub ? '<small>' + esc(sub) + '</small>' : '');
   clearTimeout(f._t); f._t = setTimeout(() => { f.className = ''; }, cls === 'ok' ? 3000 : 6000); f.onclick = () => { f.className = ''; };
   if (navigator.vibrate) navigator.vibrate(cls === 'ok' ? 60 : cls === 'dup' ? [80, 60, 80] : [300]);
-  beep(cls === 'ok' ? [[880, 0.12]] : cls === 'dup' ? [[520, 0.12], [520, 0.12]] : [[220, 0.4, 'sawtooth']]);
+  if (cls === 'ok') beep([[880, 0.12]]);
+  else if (cls === 'dup') beep([[520, 0.12], [520, 0.12]]);
 }
 
 // An unknown scan is never an instruction to change a participant's barcode.
