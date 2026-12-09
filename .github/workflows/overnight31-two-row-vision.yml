@@ -1,0 +1,69 @@
+name: Overnight 31 two-row vision diagnostics (synthetic only)
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths:
+      - .github/workflows/overnight31-two-row-vision.yml
+      - verification/overnight31-two-row-vision-diagnostic.py
+permissions:
+  contents: read
+jobs:
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract exact overnight archive
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, zipfile
+          names = ['LifeCare_V144_Overnight_31_Consolidated(1).zip','LifeCare_V144_Overnight_31_Consolidated.zip']
+          existing = [pathlib.Path(n) for n in names if pathlib.Path(n).is_file()]
+          assert existing, 'Overnight archive missing'
+          expected = '411210aae5466812364e7d822965ac1d0f0b2283dcef4649607d97435eb64a8d'
+          assert all(hashlib.sha256(p.read_bytes()).hexdigest()==expected for p in existing), 'Wrong archive or mismatched ZIP'
+          target = pathlib.Path('verification-source')
+          target.mkdir()
+          with zipfile.ZipFile(existing[0]) as z:
+              entries=z.infolist()
+              assert len(entries)==588 and len(set(z.namelist()))==588
+              assert sum(e.file_size for e in entries)<500_000_000
+              for e in entries:
+                  name=pathlib.PurePosixPath(e.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+                  assert not e.is_dir()
+              assert z.testzip() is None
+              manifest=''.join(n+'\0'+hashlib.sha256(z.read(n)).hexdigest()+'\n' for n in sorted(z.namelist())).encode()
+              assert hashlib.sha256(manifest).hexdigest()=='a95d3da61ba49b03cad79b94b169fd83caefff55fcd4cd31f9919fc0db8a6f63'
+              z.extractall(target)
+          print('Verified exact 588-file Overnight 31 source archive.')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium and test dependencies
+        working-directory: verification-source
+        run: |
+          python -m pip install -r offline/requirements-tested.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Build exact overnight source
+        working-directory: verification-source
+        run: |
+          npm ci --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
+          python audit/ci_transformers_distribution.py
+          npm run build
+      - name: Diagnose actual two-row recognition with both supported formats
+        working-directory: verification-source
+        run: python ../verification/overnight31-two-row-vision-diagnostic.py
+      - name: Retain synthetic output and exact match results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overnight31-two-row-vision-diagnostics
+          path: |
+            verification-source/release-runtime-results/*.json
+            verification-source/release-runtime-results/*.log
+          if-no-files-found: warn
