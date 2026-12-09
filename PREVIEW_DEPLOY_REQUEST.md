@@ -1,3 +1,3 @@
 # V145 isolated preview
 
-Branch deployment requested for synthetic-only acceptance testing on 9 December 2026. No production promotion, database credentials or application changes are included. Hosted authentication and restoration remain unverified.
+Branch deployment requested on 9 December 2026 for fictional-data database acceptance. Operator confirms branch-only database preview enabled and server secrets scoped to branch deploys. No application source change, production promotion, credentials or database mutations are included. Live authentication and restoration remain unverified.
