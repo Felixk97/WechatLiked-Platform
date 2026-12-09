@@ -1,0 +1,106 @@
+name: V145 accelerated release gate (synthetic only)
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths: [verification/v145-source.delta.b64]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: V145 ${{ matrix.scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [regression, vision]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct and verify exact V145 source
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, zipfile, base64, json, zlib
+          names = ['LifeCare_V144_Overnight_31_Consolidated(1).zip','LifeCare_V144_Overnight_31_Consolidated.zip']
+          existing = [pathlib.Path(n) for n in names if pathlib.Path(n).is_file()]
+          assert existing, 'Overnight archive missing'
+          expected = '411210aae5466812364e7d822965ac1d0f0b2283dcef4649607d97435eb64a8d'
+          assert all(hashlib.sha256(p.read_bytes()).hexdigest()==expected for p in existing), 'Wrong archive or mismatched ZIP'
+          target = pathlib.Path('verification-source')
+          target.mkdir()
+          with zipfile.ZipFile(existing[0]) as z:
+              entries=z.infolist()
+              assert len(entries)==588 and len(set(z.namelist()))==588
+              assert sum(e.file_size for e in entries)<500_000_000
+              for e in entries:
+                  name=pathlib.PurePosixPath(e.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and not stat.S_ISLNK(e.external_attr >> 16)
+                  assert not e.is_dir()
+              assert z.testzip() is None
+              manifest=''.join(n+'\0'+hashlib.sha256(z.read(n)).hexdigest()+'\n' for n in sorted(z.namelist())).encode()
+              assert hashlib.sha256(manifest).hexdigest()=='a95d3da61ba49b03cad79b94b169fd83caefff55fcd4cd31f9919fc0db8a6f63'
+              z.extractall(target)
+          delta = b''.join(pathlib.Path('verification/v145-source.delta.b64').read_bytes().split())
+          assert hashlib.sha256(delta).hexdigest()=='2cefb40c0ebc8865d2bb822323115308e9b2272908fda67d0409e6b44fb1f78b'
+          for name, ops in json.loads(zlib.decompress(base64.b64decode(delta,validate=True))).items():
+              relative=pathlib.PurePosixPath(name)
+              assert not relative.is_absolute() and '..' not in relative.parts
+              path=target/relative
+              previous=path.read_bytes() if path.exists() else b''
+              chunks=[]
+              for op in ops:
+                  if len(op)==2:
+                      pos,size=op
+                      assert 0<=pos<=pos+size<=len(previous)
+                      chunks.append(previous[pos:pos+size])
+                  else:
+                      assert len(op)==1
+                      chunks.append(base64.b64decode(op[0],validate=True))
+              path.parent.mkdir(parents=True,exist_ok=True)
+              path.write_bytes(b''.join(chunks))
+          files=sorted(p for p in target.rglob('*') if p.is_file())
+          manifest=''.join(p.relative_to(target).as_posix()+'\0'+hashlib.sha256(p.read_bytes()).hexdigest()+'\n' for p in files).encode()
+          assert len(files)==589 and hashlib.sha256(manifest).hexdigest()=='00551e5f91b9f61b99e1a015780e364311c2ee2b93111e6c06765c4e7bfe4067'
+          print('Verified all 589 exact V145 files.')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        working-directory: verification-source
+        run: |
+          python -m pip install -r offline/requirements-tested.txt playwright
+          if [ "${{ matrix.scope }}" = "regression" ]; then
+            sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+            python -m playwright install --with-deps chromium webkit
+          else
+            python -m playwright install --with-deps chromium
+          fi
+      - name: Verify source, production, browser and isolated database
+        if: matrix.scope == 'regression'
+        working-directory: verification-source
+        run: python audit/complete_verification.py --install --database --report verification-report.json
+      - name: Build exact V145 for vision
+        if: matrix.scope == 'vision'
+        working-directory: verification-source
+        run: |
+          npm ci --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
+          python audit/ci_transformers_distribution.py
+          npm run build
+      - name: Actual two-row and offline recognition
+        if: matrix.scope == 'vision'
+        working-directory: verification-source
+        run: python ../verification/v140-extra-runtime.py vision
+      - name: Retain actual reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: V145-${{ matrix.scope }}-report
+          path: |
+            verification-source/*verification-report.json
+            verification-source/verification-staging.log
+            verification-source/build-reports/*.json
+            verification-source/release-runtime-results/*.json
+          if-no-files-found: warn
