@@ -1,0 +1,33 @@
+name: V145 live Netlify preview acceptance
+on:
+  push:
+    branches: [v134-archive-verification]
+    paths: [.github/workflows/v145-live-preview-acceptance.yml]
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 64b892f9a245a8009040cfc254c9e7e19862e49f
+          path: preview-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run public read-only acceptance checks
+        run: |
+          set -euo pipefail
+          cp verification/preview-acceptance/audit/hosted_acceptance.mjs preview-source/audit/
+          mkdir -p hosted-results
+          node preview-source/audit/hosted_acceptance.mjs https://6b18fe844ee9cec1fe4b534d--appsplatform.netlify.app/ | tee hosted-results/acceptance.json
+      - name: Retain acceptance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v145-live-preview-acceptance
+          path: hosted-results/acceptance.json
+          if-no-files-found: warn
