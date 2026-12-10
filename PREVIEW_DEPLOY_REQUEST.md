@@ -1,3 +1,3 @@
-# V147 isolated preview candidate
+# V149 separate staff-scanner preview candidate
 
-Consolidated from V146. Staff invitation remains private-link-only; no QR. Existing preview protection, server authorization and database configuration are unchanged. Test with synthetic data only. Do not promote to production. Deploy only to the existing isolated preview branch after review. Physical Android retest, actual Netlify build and live service checks remain pending.
+Read `V149_STAFF_ACCESS_SETUP.md`. Do not deploy main or disable existing administrator preview protection. Deploy to a separate reviewed branch and separate Netlify site with base directory `staff-site`. The shared SQL workspace must be verified before enablement. This package is synthetic-only, not production approved. The existing V148 deployment has not been changed.

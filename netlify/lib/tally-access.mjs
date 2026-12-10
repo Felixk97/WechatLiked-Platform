@@ -10,9 +10,9 @@ const fresh=()=>({v:randomUUID(),generation:randomUUID(),people:[],got:{},events
 const HISTORY_LIMIT=10000;
 const publicEvent=(id,s)=>({name:id,label:s.label,note:s.note,count:s.people.length,archived:s.archived,archivedAt:s.archivedAt??null,version:s.v});
 export const isValidAdminCode=code=>typeof code==='string'&&code.length>0&&code.length<=256&&code===code.trim()&&/^[\x20-\x7e]+$/.test(code);
-export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,state={users:[],events:[],operations:[]}}={}){
- if(!isValidAdminCode(adminCode))throw Error('Configure a non-empty admin access code compatible with HTTP headers');
- const adminHash=hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
+export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,staffOnly=false,publicStaffOrigin=null,state={users:[],events:[],operations:[]}}={}){
+ if(!staffOnly&&!isValidAdminCode(adminCode))throw Error('Configure a non-empty admin access code compatible with HTTP headers');
+ const adminHash=staffOnly?null:hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
  const master={id:'master',name:'Master admin',role:'admin',expires:null};
  const can=(a,e)=>a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id);
  const issue=(data)=>{const token=randomBytes(32).toString('base64url'),u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
@@ -26,8 +26,9 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    // Synthetic staging is invitation-only. No identity or credentials are exposed.
    if(route==='auth-mode')return method==='GET'?reply({requireMfa:false}):err('Method not allowed',405);
    const code=req.headers.get('x-code')||'';if(code.length>256)return err('Invalid access code',401);
-   const digest=hash(code);const a=timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest);
+   const digest=hash(code);const a=adminHash&&timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest);
    if(!a||a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired, revoked or invalid. Ask your PIC/admin for access.',401);
+   if(staffOnly&&(a.role!=='staff'||!publicStaffOrigin||a.staffOrigin!==publicStaffOrigin||!(method==='GET'&&['session','batches','list','details','stats'].includes(route)||method==='POST'&&route==='scan')))return err('Staff invitation required',403);
    let b={};if(method==='POST'){try{b=await readJson(req,2000000)}catch(e){return err('Invalid or oversized request',e.tooLarge?413:400)}}
    // No await from here through mutation/commit: all operations serialize in this one Node process.
    if(a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired or revoked',401);
@@ -86,7 +87,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     if(Object.hasOwn(b,'days')){if(!Number.isInteger(b.days)||b.days<1||b.days>30||Object.hasOwn(b,'hours'))return err('Choose 1 to 30 whole days');duration=b.days*86400000;}
     else{const hours=Math.max(1,Math.min(24,Number(b.hours)||12));duration=hours*3600000;}
     const expires=Math.min(clock()+duration,a.expires??Infinity);
-    const result=issue({name,role:'staff',event:id,issuer:a.id,expires});record(s,a,'invite',name);return reply(result);
+    const result=issue({name,role:'staff',event:id,issuer:a.id,expires,...(publicStaffOrigin?{staffOrigin:publicStaffOrigin}:{})});record(s,a,'invite',name);return reply(result);
    }
    if(method==='GET'){
     if(route==='barcode-history'||route==='event-report'){

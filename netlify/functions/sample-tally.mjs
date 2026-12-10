@@ -1,3 +1,4 @@
+import {staffInvitationOrigin} from '../lib/staff-origin.mjs';
 import {isValidAdminCode} from '../lib/tally-access.mjs';
 import {createStaffAuth,verifyActiveInvitation} from '../lib/tally-auth.mjs';
 import {createSupabaseStore,createPersistentHandler} from '../lib/tally-persistent.mjs';
@@ -55,7 +56,9 @@ async function handle(req){
    if(!await auth.guard(req))return err('Staff account and authenticator verification required',401);
   }else if(route.startsWith('auth-'))return err('Account sign-in is not enabled for this test deployment',404);
   stage='persistent-handler';
-  return createPersistentHandler({store,adminCode:e.TALLY_ADMIN_CODE,requireRateLimit:e.TALLY_REQUIRE_MFA!=='true',maxParticipants:mode==='relational'?10000:5000})(req);
+  const response=await createPersistentHandler({store,adminCode:e.TALLY_ADMIN_CODE,publicStaffOrigin:staffInvitationOrigin(e),requireRateLimit:e.TALLY_REQUIRE_MFA!=='true',maxParticipants:mode==='relational'?10000:5000})(req);
+  if(route==='invite'&&req.method==='POST'&&response.ok){const staffOrigin=staffInvitationOrigin(e);if(staffOrigin){const data=await response.json();return new Response(JSON.stringify({...data,staffOrigin}),{status:response.status,headers:response.headers});}}
+  return response;
  }catch(e){console.error('Tally preview configuration error',JSON.stringify(tallyConfigReason(stage,e)));return err('Persistent preview unavailable')}
 }
 export default req=>withTallyDiagnostics(req,handle);
