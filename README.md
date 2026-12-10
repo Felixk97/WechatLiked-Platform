@@ -1,4 +1,6 @@
-# LifeCare Platform — consolidated V149 source
+# LifeCare Platform — consolidated V150 source
+
+V150: Master-selected strong PIC sign-in codes, unlimited access, conversion of existing PIC accounts, revoked accounts hidden. See `V150_PIC_ACCESS.md`.
 
 V149: separate staff-only scanner deployment for direct private-link access. Existing protected preview remains separate. Read `V149_STAFF_ACCESS_SETUP.md` before enabling. Synthetic testing only.
 
@@ -12,7 +14,7 @@ V145 continues the exact Overnight 31 archive. The local vision model may emit h
 
 V144: transfer owned workbook bytes to the import worker and permit same-origin blob reads in the synthetic harness; accept strictly validated string-valued table output, including agreeing redundant barcode fields. V143 main and Office jobs passed; Chromium imported 50,000 rows, while WebKit and local vision failed. V144 actual extended verification remains pending.
 
-One current application, not a collection of earlier builds. This is the consolidated V149 release-readiness update; it is not production approval.
+One current application, not a collection of earlier builds. This is the consolidated V150 release-readiness update; it is not production approval.
 
 ## Start here
 - `PLATFORM_GUIDE.md`: current capabilities, limits, operations, security, device checks and release gates.

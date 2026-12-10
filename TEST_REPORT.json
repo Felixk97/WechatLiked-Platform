@@ -1,16 +1,16 @@
 {
-  "version": 149,
+  "version": 150,
   "scope": "Local JavaScript tests, synthetic in-memory persistence and source syntax only",
   "productionApproved": false,
   "checks": {
     "javascript": {
       "status": "PASS",
-      "passed": 1130,
+      "passed": 1134,
       "failed": 0
     },
     "syntax": {
       "status": "PASS",
-      "files": 14
+      "files": 5
     },
     "staffEndpoint": {
       "status": "PASS",
@@ -25,6 +25,11 @@
     },
     "physicalWhatsAppCamera": {
       "status": "NOT RUN"
+    },
+    "picAccess": {
+      "status": "PASS",
+      "tests": 4,
+      "environment": "synthetic in-memory and simulated persistent store, UI VM"
     }
   }
 }

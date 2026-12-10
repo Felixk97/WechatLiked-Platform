@@ -15,7 +15,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
  const adminHash=staffOnly?null:hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
  const master={id:'master',name:'Master admin',role:'admin',expires:null};
  const can=(a,e)=>a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id);
- const issue=(data)=>{const token=randomBytes(32).toString('base64url'),u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
+ const issue=(data,custom)=>{let token=custom||randomBytes(32).toString('base64url');while(!custom&&(users.has(hash(token))||hash(token)===adminHash))token=randomBytes(32).toString('base64url');const u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
  const record=(s,a,route,detail='')=>{s.audit.push({t:clock(),action:route,d:a.name,actor:a.id,detail});s.audit=s.audit.slice(-3000)};
  const handle=async req=>{
   try{
@@ -47,14 +47,19 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    if(route==='issue-pic'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     const name=clean(b.name);if(!name)return err('PIC name required');
-    return reply(issue({name,role:'pic',expires:clock()+30*86400000}));
+    // Legacy clients may still request a generated 30-day code. Custom PIC codes never expire.
+    if(!Object.hasOwn(b,'accessCode'))return reply(issue({name,role:'pic',expires:clock()+30*86400000}));
+    const chosen=b.accessCode;
+    if(!isValidAdminCode(chosen)||chosen.length<16||!/[a-z]/.test(chosen)||!/[A-Z]/.test(chosen)||!/[0-9]/.test(chosen)||! /[^A-Za-z0-9 ]/.test(chosen))return err('Use at least 16 characters with uppercase, lowercase, number and symbol; no leading or trailing spaces.');
+    const chosenHash=hash(chosen);if(chosenHash===adminHash||users.has(chosenHash))return err('Access code already used. Choose a different code.',409);
+    return reply(issue({name,role:'pic',expires:null},chosen));
    }
    if(route==='access-list'&&method==='GET'&&a.role==='staff')return err('Not authorized',403);
-   if(route==='access-list'&&method==='GET')return reply({accounts:[...users.values()].filter(u=>a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)).map(({id,name,role,event,expires,revoked})=>({id,name,role,event,expires,revoked:!!revoked}))});
+   if(route==='access-list'&&method==='GET')return reply({accounts:[...users.values()].filter(u=>!u.revoked&&(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id))).map(({id,name,role,event,expires,revoked})=>({id,name,role,event,expires,revoked:!!revoked}))});
    if(route==='renew-pic'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     const u=[...users.values()].find(x=>x.id===b.id);if(!u||u.role!=='pic'||u.revoked)return err('PIC is unavailable; issue new access if revoked',409);
-    u.expires=clock()+30*86400000;return reply({ok:true,expires:u.expires});
+    u.expires=b.unlimited===true||u.expires===null?null:clock()+30*86400000;return reply({ok:true,expires:u.expires});
    }
    if(route==='revoke'&&method==='POST'){
     const u=[...users.values()].find(x=>x.id===b.id);if(!u||!(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)))return err('Not authorized',403);
@@ -72,7 +77,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    if(route==='transfer-owner'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     if(!s.archived||b.expectedVersion!==s.v)return err('Archive the event and refresh before transferring ownership.',409);
-    const target=b.id==='master'?master:[...users.values()].find(u=>u.id===b.id&&u.role==='pic'&&!u.revoked&&u.expires>clock());
+    const target=b.id==='master'?master:[...users.values()].find(u=>u.id===b.id&&u.role==='pic'&&!u.revoked&&(u.expires===null||u.expires>clock()));
     if(!target)return err('Choose an active PIC or master admin',400);
     if(event.owner===target.id)return reply({ok:true,version:s.v});
     event.owner=target.id;for(const u of users.values())if(u.event===id)u.revoked=true;
