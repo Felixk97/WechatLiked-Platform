@@ -112,3 +112,22 @@ export function partitionParticipants(people,details={}){
  for(const p of people){if(p.absent)absent.push(p);if(p.received_at){got.push(p);if(details[p.barcode]?.pending)pendingCount++;}else if(!p.absent)miss.push(p);}
  return {got,miss,absent,pendingCount};
 }
+
+// Distinguish confirmed receipts from locally queued scans in every event counter.
+export function eventScanCounts(people,details={}){
+ const {got,miss,absent,pendingCount}=partitionParticipants(people,details);
+ const expected=got.length+miss.length,received=got.length-pendingCount;
+ return {total:people.length,expected,received,missing:miss.length,waiting:pendingCount,absent:absent.length,completion:expected?Math.round(received/expected*100):0};
+}
+// Preview the exact merge rules; original barcodes cannot be reintroduced.
+export function mergeReview(existing,incoming){
+ const byBarcode=new Map(),byName=new Map(),seen=new Set(),out={added:0,unchanged:0,renamed:0,reserved:0,duplicates:0};
+ const index=p=>{for(const k of [p.barcode,p.was])if(k&&!byBarcode.has(k))byBarcode.set(k,p);if(!p.barcode&&!byName.has(p.name.toLowerCase()))byName.set(p.name.toLowerCase(),p);};
+ existing.forEach(index);
+ for(const row of incoming){const p={name:row.name.trim(),barcode:row.barcode.trim()};if(!p.name)continue;
+  if(p.barcode&&seen.has(p.barcode)){out.duplicates++;continue;}if(p.barcode)seen.add(p.barcode);
+  const old=p.barcode?byBarcode.get(p.barcode):byName.get(p.name.toLowerCase());
+  if(!old){out.added++;index(p);}else if(old.barcode!==p.barcode)out.reserved++;else if(old.name!==p.name)out.renamed++;else out.unchanged++;
+ }return out;
+}
+export function missingReportRows(snapshot){const [header,...rows]=snapshotRows(snapshot);const columns=[0,1,2,6,7],project=r=>columns.map(i=>r[i]);return [project(header),...rows.filter(r=>r[3]==='missing').map(project)];}

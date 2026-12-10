@@ -1,3 +1,3 @@
-# V145 isolated preview
+# V147 isolated preview candidate
 
-Branch deployment requested on 9 December 2026 for fictional-data database acceptance. Operator confirms branch-only database preview enabled and server secrets scoped to branch deploys. No application source change, production promotion, credentials or database mutations are included. Live authentication and restoration remain unverified.
+Consolidated from V146. Staff invitation remains private-link-only; no QR. Existing preview protection, server authorization and database configuration are unchanged. Test with synthetic data only. Do not promote to production. Deploy only to the existing isolated preview branch after review. Physical Android retest, actual Netlify build and live service checks remain pending.

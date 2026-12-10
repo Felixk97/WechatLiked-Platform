@@ -1,10 +1,16 @@
-# LifeCare Platform — consolidated V145 source
+# LifeCare Platform — consolidated V148 source
+
+V148: signed-out screen hides event data and scanning controls; sign out preserves waiting scans, clears previous details and releases locks; participant export controls restricted to managers. API access isolation regression checks. Existing protected preview remains unchanged.
+
+V147: safer additional namelist review, confirmed-only report exports guarded through download, separate waiting-scan statistics, stale barcode dialog invalidation. No deployment or database changes.
+
+V146: link-only staff invitation display, no invitation QR, event-specific Stats with separate manager overview in Setup, safer camera cancellation during barcode replacement. Preview only.
 
 V145 continues the exact Overnight 31 archive. The local vision model may emit headerless JSON string pairs; validate them through the existing strict name/barcode validator. The real two-row synthetic test remains pending. All overnight features retained.
 
 V144: transfer owned workbook bytes to the import worker and permit same-origin blob reads in the synthetic harness; accept strictly validated string-valued table output, including agreeing redundant barcode fields. V143 main and Office jobs passed; Chromium imported 50,000 rows, while WebKit and local vision failed. V144 actual extended verification remains pending.
 
-One current application, not a collection of earlier builds. This is the consolidated V144 release-readiness update; it is not production approval.
+One current application, not a collection of earlier builds. This is the consolidated V148 release-readiness update; it is not production approval.
 
 ## Start here
 - `PLATFORM_GUIDE.md`: current capabilities, limits, operations, security, device checks and release gates.

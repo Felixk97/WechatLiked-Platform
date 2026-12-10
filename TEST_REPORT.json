@@ -1,29 +1,36 @@
 {
-  "version": 145,
-  "scope": "Local source regression; real vision retest pending",
+  "version": 148,
+  "scope": "Local JavaScript regression and changed-script syntax checks; fictional-data preview only",
   "productionApproved": false,
-  "previousCloudBaseline": {
-    "run": 48194853982,
-    "jobsPassed": 7,
-    "jobsTotal": 8,
-    "vision": "FAIL",
-    "diagnosticRun": 48230911480
-  },
   "checks": {
     "javascript": {
       "status": "PASS",
-      "passed": 1103
-    },
-    "python": {
-      "status": "PASS",
-      "passed": 77
+      "passed": 1122,
+      "failed": 0
     },
     "syntax": {
       "status": "PASS",
-      "files": 299
+      "files": 5,
+      "scope": "changed JavaScript files only"
     },
-    "realVision": {
+    "netlifyBuild": {
+      "status": "NOT RUN"
+    },
+    "browserPhysicalRetest": {
+      "status": "NOT RUN"
+    },
+    "python": {
       "status": "NOT RUN"
     }
-  }
+  },
+  "changes": [
+    "Hide event toolbar and scanning navigation when signed out. Force setup view before authenticated session.",
+    "Add sign out that waits for durable writes and prevents abandoning pending scans; clear event details, stats, toasts, and input fields on access lock.",
+    "Restrict built-in full participant and missing exports to managers; staff still receive assigned-event records to scan.",
+    "Test missing/invalid/expired/revoked credentials and staff/PIC cross-event isolation using in-memory persistent adapter."
+  ],
+  "limitations": [
+    "Existing offline recovery intentionally allows someone with the old credential and matching encrypted device storage to export pending scans for reconciliation. Already signed-in offline sessions may remain usable until expiry or server revalidation.",
+    "No changes to database, Netlify configuration, or production branch. Live deployment and physical testing not performed."
+  ]
 }
