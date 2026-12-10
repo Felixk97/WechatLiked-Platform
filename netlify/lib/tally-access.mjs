@@ -32,7 +32,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    // No await from here through mutation/commit: all operations serialize in this one Node process.
    if(a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired or revoked',401);
    const id=req.headers.get('x-list')||'',event=events.get(id),allowed=event&&can(a,event);
-   if(route==='session'&&method==='GET')return reply({role:a.role,name:a.name,expires:a.expires,event:a.event||null});
+   if(route==='session'&&method==='GET')return reply({role:a.role,name:a.name,expires:a.expires,event:a.event||null,...(url.searchParams.get('bootstrap')==='1'?{batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>publicEvent(k,e.state))}:{})});
    if(route==='batches'&&method==='GET')return reply({role:a.role,batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>publicEvent(k,e.state))});
    if(route==='event-overview'&&method==='GET'){
     if(a.role==='staff')return err('Event manager required',403);

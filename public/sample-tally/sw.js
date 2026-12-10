@@ -1,5 +1,5 @@
 // Scope /sample-tally/ only. Cache static software, never records/API responses.
-const CACHE='lc-tally-shell-ui148-v79';
+const CACHE='lc-tally-shell-ui148-login2-v79';
 const SHELL=['/sample-tally/index.html','/sample-tally/ocr-check.html','/sample-tally/camera-check.html','/sample-tally/camera-check.mjs','/sample-tally/ocr-check.mjs','/sample-tally/ocr-check-core.mjs','/sample-tally/app.js','/sample-tally/namelist-xlsx.mjs','/sample-tally/photo-namelist.mjs','/sample-tally/photo-ocr.mjs','/sample-tally/field-region.mjs','/sample-tally/paddle-draft.mjs','/sample-tally/photo-evidence.mjs','/sample-tally/vision-core.mjs','/sample-tally/vision-cache.mjs','/sample-tally/stream-sha256.mjs','/sample-tally/photo-vision.mjs','/sample-tally/vision-worker.mjs','/sample-tally/vendor/zip.js','/sample-tally/export-core.mjs','/sample-tally/vault-lock.mjs','/sample-tally/vault-recovery.mjs','/sample-tally/camera-fallback.js','/sample-tally/vendor/exceljs.js','/sample-tally/vendor/jsqr.js','/sample-tally/vendor/qrcode.js'];
 // Separately prepared, versioned OCR software only. No photos, drafts or API responses.
 const OCR_CACHE='lc-tally-ocr-e705e3d06e66582e966e283b-v79';
