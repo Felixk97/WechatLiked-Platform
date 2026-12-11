@@ -604,7 +604,7 @@ localStorage.removeItem('lc-tally:regon');
 $('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else alert('Fullscreen is not supported by this browser.')}catch(e){alert('Fullscreen is restricted in this browser. Open directly.')}};
 // The updater never clears storage or forcibly activates a waiting worker.
 if('serviceWorker' in navigator&&window.top===window.self){
- const safeUpdate=()=>!role&&!code&&!signingIn&&!busy&&!scanBusy&&!queueJob&&!scanner&&!regCamera&&!regSaving&&!uploadBusy&&!creatingEvent&&!exportBusy&&!issuingAccess&&!queue.length&&!blocked.length&&!pr.length&&!noteDirty&&!photoState&&!ocrStorageBusy&&!accountToken&&!accountCode&&!$('#code').value&&!location.hash&&!document.hidden;
+ const safeUpdate=()=>!role&&!code&&!signingIn&&!busy&&!scanBusy&&!queueJob&&!scanner&&!regCamera&&!regSaving&&!uploadBusy&&!creatingEvent&&!exportBusy&&!issuingAccess&&!queue.length&&!blocked.length&&!pr.length&&!noteDirty&&!photoState&&!ocrStorageBusy&&!accountToken&&!accountCode&&!$('#code').value&&!location.hash;
  watchTallyUpdate({safe: safeUpdate,save:()=>saveJob});
 }
 const loadedVersion=document.createElement('small');loadedVersion.textContent='Sample Tally V156';loadedVersion.style.cssText='display:block;text-align:right;padding:4px 12px;opacity:.7';document.querySelector('header').after(loadedVersion);
