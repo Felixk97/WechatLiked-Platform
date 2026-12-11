@@ -19,3 +19,8 @@
   for = "/tally-update*"
   [headers.values]
     Cache-Control = "no-store"
+
+[[headers]]
+  for = "/release.json"
+  [headers.values]
+    Cache-Control = "no-store"

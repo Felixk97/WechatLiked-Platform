@@ -1,6 +1,6 @@
-# LifeCare Platform — consolidated V151 source
+# LifeCare Platform — consolidated V152 source
 
-V151: Five-character minimum for custom PIC codes and safe automatic Sample Tally update checks. See `V151_UPDATE_AND_PIC.md`. Synthetic preview only.
+V152: Verified Sample Tally launcher prevents opening an outdated cached module. Five-character minimum and unlimited PIC access retained. See `V152_UPDATE_LAUNCH.md`. Synthetic preview only.
 
 V149: separate staff-only scanner deployment for direct private-link access. Existing protected preview remains separate. Read `V149_STAFF_ACCESS_SETUP.md` before enabling. Synthetic testing only.
 
@@ -14,7 +14,7 @@ V145 continues the exact Overnight 31 archive. The local vision model may emit h
 
 V144: transfer owned workbook bytes to the import worker and permit same-origin blob reads in the synthetic harness; accept strictly validated string-valued table output, including agreeing redundant barcode fields. V143 main and Office jobs passed; Chromium imported 50,000 rows, while WebKit and local vision failed. V144 actual extended verification remains pending.
 
-One current application, not a collection of earlier builds. This is the consolidated V151 release-readiness update; it is not production approval.
+One current application, not a collection of earlier builds. This is the consolidated V152 release-readiness update; it is not production approval.
 
 ## Start here
 - `PLATFORM_GUIDE.md`: current capabilities, limits, operations, security, device checks and release gates.

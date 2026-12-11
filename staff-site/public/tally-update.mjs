@@ -1,7 +1,11 @@
-// Outside /sample-tally/ scope; no credentials or participant data are used here.
+// Outside the scoped tally worker: verify the deployed version before loading its shell.
 const status=document.getElementById('status'),back=document.getElementById('back');
-let leaving=false,busy=false;const started=Date.now();
-function go(){if(leaving)return;leaving=true;location.replace('/sample-tally/index.html');}
-back.addEventListener('click',()=>{try{sessionStorage.setItem('lc-tally:update-defer-until',String(Date.now()+300000));}catch{}go();});
-async function check(){if(leaving||busy)return;busy=true;try{const reg=await navigator.serviceWorker?.getRegistration('/sample-tally/');if(reg?.active?.state==='activated'&&!reg.waiting&&!reg.installing){go();return;}if(!navigator.onLine){status.textContent='Reconnect to finish the update.';return;}if(Date.now()-started>10000)status.textContent='Close any other Sample Tally tabs or installed app windows. This page will continue automatically.';}catch{status.textContent='Update unavailable. Return and retry online.';}finally{busy=false;}}
-setInterval(check,1000);addEventListener('online',check);check();
+let leaving=false,busy=false,expected=null,reg=null,started=Date.now();
+const worker=navigator.serviceWorker;
+const invitation=location.hash;
+function go(){if(leaving)return;leaving=true;location.replace('/sample-tally/index.html'+invitation);}
+function readWorkerVersion(active){return new Promise(resolve=>{if(!active||active.state!=='activated')return resolve(null);const ch=new MessageChannel();const finish=v=>{clearTimeout(timer);ch.port1.close();resolve(v);};const timer=setTimeout(()=>finish(null),800);ch.port1.onmessage=e=>finish(e.data?.version);try{active.postMessage({type:'TALLY_RELEASE'},[ch.port2]);}catch{finish(null);}});}
+async function begin(){if(!navigator.onLine)throw Error('Reconnect to check for the latest software.');const r=await fetch('/release.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Cannot verify the deployed version.');const release=await r.json();if(!Number.isSafeInteger(release.version)||release.version<152)throw Error('The latest deployment is not ready.');expected=release.version;if(!worker){go();return;}reg=await worker.getRegistration('/sample-tally/');if(!reg)reg=await worker.register('/sample-tally/sw.js',{scope:'/sample-tally/',updateViaCache:'none'});else await reg.update();}
+async function check(){if(leaving||busy)return;busy=true;try{if(!expected||!reg)await begin();if(leaving)return;if(!navigator.onLine){status.textContent='Reconnect to finish the update.';return;}const v=await readWorkerVersion(reg.active);if(v===expected&&!reg.waiting&&!reg.installing){go();return;}status.textContent=Date.now()-started>10000?(reg.waiting?'Finish and save your work, then close other Sample Tally tabs or installed app windows. This page will continue automatically.':reg.installing?'Still preparing the latest software…':'The latest software is not active yet. Retry update.'):'Preparing Sample Tally V'+expected+'…';}catch{expected=null;reg=null;status.textContent='Unable to verify the latest software. Check your connection and retry.';}finally{busy=false;}}
+back.addEventListener('click',()=>{started=Date.now();expected=null;reg=null;check();});
+setInterval(check,1500);addEventListener('online',()=>{expected=null;reg=null;check();});check();

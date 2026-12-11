@@ -1,16 +1,16 @@
 {
-  "version": 151,
+  "version": 152,
   "scope": "Local JavaScript tests, synthetic in-memory persistence and source syntax only",
   "productionApproved": false,
   "checks": {
     "javascript": {
       "status": "PASS",
-      "passed": 1141,
+      "passed": 1148,
       "failed": 0
     },
     "syntax": {
       "status": "PASS",
-      "files": 12
+      "files": 3
     },
     "staffEndpoint": {
       "status": "PASS",
@@ -36,6 +36,12 @@
       "tests": 7,
       "environment": "simulated worker events and synthetic access handler",
       "physicalBrowser": "NOT RUN"
+    },
+    "verifiedLaunch": {
+      "status": "PASS",
+      "tests": 7,
+      "environment": "simulated service-worker registration and release handshake",
+      "chromiumLifecycle": "BLOCKED by browser policy; physical device verification pending"
     }
   }
 }
