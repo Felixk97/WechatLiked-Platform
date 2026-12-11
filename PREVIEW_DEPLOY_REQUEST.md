@@ -1,3 +1,3 @@
-# V152 protected preview candidate
+# V153 protected preview candidate
 
-Read `V152_UPDATE_LAUNCH.md` and `V149_STAFF_ACCESS_SETUP.md`. Keep the existing protected administrator preview and staff site configuration intact. Do not deploy main or disable access protection. Only use synthetic records pending security approval. Staff link enablement is a separate controlled step.
+Read V153_PIC_PREVIEW.md before deployment. Keep the existing protected administrator preview, synthetic Supabase project and scanner site. Do not deploy main or disable Netlify protection. The public PIC gate remains off until controlled synthetic testing. No production approval.

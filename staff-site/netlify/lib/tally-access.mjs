@@ -10,11 +10,17 @@ const fresh=()=>({v:randomUUID(),generation:randomUUID(),people:[],got:{},events
 const HISTORY_LIMIT=10000;
 const publicEvent=(id,s)=>({name:id,label:s.label,note:s.note,count:s.people.length,archived:s.archived,archivedAt:s.archivedAt??null,version:s.v});
 export const isValidAdminCode=code=>typeof code==='string'&&code.length>0&&code.length<=256&&code===code.trim()&&/^[\x20-\x7e]+$/.test(code);
-export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,staffOnly=false,publicStaffOrigin=null,state={users:[],events:[],operations:[]}}={}){
+export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=5000,staffOnly=false,publicPicEnabled=false,picInvitationOrigin=null,publicStaffOrigin=null,state={users:[],events:[],operations:[]}}={}){
  if(!staffOnly&&!isValidAdminCode(adminCode))throw Error('Configure a non-empty admin access code compatible with HTTP headers');
  const adminHash=staffOnly?null:hash(adminCode), users=new Map(state.users), events=new Map(state.events), operations=new Map(state.operations);
  const master={id:'master',name:'Master admin',role:'admin',expires:null};
- const can=(a,e)=>a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id);
+ const can=(a,e)=>!e.state.deleted&&(a.role==='admin'||(a.role==='pic'&&e.owner===a.id)||(a.role==='staff'&&a.event===e.id));
+ const PIC_SESSION_MAX=90*86400000;
+ const valid=u=>!!u&&!u.revoked&&(u.expires===null||clock()<u.expires);
+ const picById=id=>[...users.values()].find(u=>u.role==='pic'&&u.id===id&&valid(u));
+ const ownerName=id=>id==='master'?'Master PIC':([...users.values()].find(u=>u.role==='pic'&&u.id===id)?.name||'Former PIC');
+ const eventView=(id,e,a)=>({...publicEvent(id,e.state),...(a.role!=='staff'?{ownerId:e.owner,ownerName:ownerName(e.owner)}:{})});
+ const picCookie=(token,age)=>'__Host-lc_pic='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict'+(age===null?'':'; Max-Age='+age);
  const issue=(data,custom)=>{let token=custom||randomBytes(32).toString('base64url');while(!custom&&(users.has(hash(token))||hash(token)===adminHash))token=randomBytes(32).toString('base64url');const u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
  const record=(s,a,route,detail='')=>{s.audit.push({t:clock(),action:route,d:a.name,actor:a.id,detail});s.audit=s.audit.slice(-3000)};
  const handle=async req=>{
@@ -26,15 +32,29 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    // Synthetic staging is invitation-only. No identity or credentials are exposed.
    if(route==='auth-mode')return method==='GET'?reply({requireMfa:false}):err('Method not allowed',405);
    const code=req.headers.get('x-code')||'';if(code.length>256)return err('Invalid access code',401);
-   const digest=hash(code);const a=adminHash&&timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest);
+   const digest=hash(code);let a=adminHash&&timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest),picSession=null;
+   if(staffOnly&&publicPicEnabled&&route==='pic-login'&&method==='POST'){
+    if(!valid(a)||a.role!=='pic')return err('Invalid PIC access',401);
+    let body;try{body=await readJson(req,2000)}catch{return err('Invalid login',400)}
+    a.vaultSecret ||= randomBytes(32).toString('base64url');
+    const token=randomBytes(32).toString('base64url'),remember=body.remember===true,now=clock(),expires=Math.min(now+(remember?PIC_SESSION_MAX:8*3600000),a.expires??Infinity);
+    a.picSessions=Object.fromEntries(Object.entries(a.picSessions||{}).filter(([,x])=>x>clock()).slice(-9));a.picSessions[hash(token)]=expires;
+    const r=reply({ok:true,expires,sessionBinding:hash(token)});r.headers.set('Set-Cookie',picCookie(token,remember?Math.floor((expires-now)/1000):null));return r;
+   }
+   if(staffOnly&&publicPicEnabled&&req.headers.get('x-lc-pic-session')==='1'){
+    a=null;for(const u of users.values()){if(u.role==='pic'&&valid(u)&&Object.hasOwn(u.picSessions||{},digest)&&u.picSessions[digest]>clock()){a=u;picSession={expires:u.picSessions[digest]};break;}}
+   }
    if(!a||a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired, revoked or invalid. Ask your PIC/admin for access.',401);
-   if(staffOnly&&(a.role!=='staff'||!publicStaffOrigin||a.staffOrigin!==publicStaffOrigin||!(method==='GET'&&['session','batches','list','details','stats'].includes(route)||method==='POST'&&route==='scan')))return err('Staff invitation required',403);
+   if(staffOnly){
+    if(a.role==='pic'&&publicPicEnabled&&picSession){if(!(route==='session'&&method==='GET'&&!req.headers.get('x-lc-pic-binding'))&&req.headers.get('x-lc-pic-binding')!==digest)return err('PIC session changed. Sign in again.',401);if(route==='pic-remember'&&method==='POST'){const now=clock(),expires=Math.min(now+PIC_SESSION_MAX,a.expires??Infinity);a.picSessions[digest]=expires;const r=reply({ok:true,expires});r.headers.set('Set-Cookie',picCookie(code,Math.floor((expires-now)/1000)));return r;}if(route==='pic-logout'&&method==='POST'){delete a.picSessions[digest];const r=reply({ok:true});r.headers.set('Set-Cookie',picCookie('',0));return r;}if(!((method==='GET'&&['session','batches','list','details','stats','event-overview','event-report','barcode-history','access-list'].includes(route))||(method==='POST'&&['create','invite','revoke','scan','upload','assign','unassign','undo','remove','attend','note','archive','restore'].includes(route))))return err('PIC action not permitted',403);}
+    else if(a.role!=='staff'||!publicStaffOrigin||a.staffOrigin!==publicStaffOrigin||!(method==='GET'&&['session','batches','list','details','stats'].includes(route)||method==='POST'&&route==='scan'))return err('Staff invitation required',403);
+   }
    let b={};if(method==='POST'){try{b=await readJson(req,2000000)}catch(e){return err('Invalid or oversized request',e.tooLarge?413:400)}}
    // No await from here through mutation/commit: all operations serialize in this one Node process.
    if(a.revoked||(a.expires!==null&&clock()>=a.expires))return err('Access expired or revoked',401);
    const id=req.headers.get('x-list')||'',event=events.get(id),allowed=event&&can(a,event);
-   if(route==='session'&&method==='GET')return reply({role:a.role,name:a.name,expires:a.expires,event:a.event||null,...(url.searchParams.get('bootstrap')==='1'?{batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>publicEvent(k,e.state))}:{})});
-   if(route==='batches'&&method==='GET')return reply({role:a.role,batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>publicEvent(k,e.state))});
+   if(route==='session'&&method==='GET')return reply({role:a.role,name:a.name,expires:picSession?picSession.expires:a.expires,event:a.event||null,...(picSession?{vaultSecret:a.vaultSecret,sessionBinding:digest}:{}),...(url.searchParams.get('bootstrap')==='1'?{batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>eventView(k,e,a))}:{})});
+   if(route==='batches'&&method==='GET')return reply({role:a.role,batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>eventView(k,e,a))});
    if(route==='event-overview'&&method==='GET'){
     if(a.role==='staff')return err('Event manager required',403);
     const items=[];
@@ -52,10 +72,18 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     const chosen=b.accessCode;
     if(!isValidAdminCode(chosen)||chosen.length<5)return err('Use at least 5 characters; no leading or trailing spaces.');
     const chosenHash=hash(chosen);if(chosenHash===adminHash||users.has(chosenHash))return err('Access code already used. Choose a different code.',409);
-    return reply(issue({name,role:'pic',expires:null},chosen));
+    return reply({...issue({name,role:'pic',expires:null},chosen),...(picInvitationOrigin?{picOrigin:picInvitationOrigin}:{})});
    }
    if(route==='access-list'&&method==='GET'&&a.role==='staff')return err('Not authorized',403);
    if(route==='access-list'&&method==='GET')return reply({accounts:[...users.values()].filter(u=>!u.revoked&&(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id))).map(({id,name,role,event,expires,revoked})=>({id,name,role,event,expires,revoked:!!revoked}))});
+   if(route==='reset-pic'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    const entry=[...users.entries()].find(([,u])=>u.id===b.id&&u.role==='pic'&&!u.revoked);if(!entry)return err('PIC not available',409);
+    const chosen=b.accessCode;if(!isValidAdminCode(chosen)||chosen.length<5)return err('Use at least 5 characters; no leading or trailing spaces.');const next=hash(chosen);
+    if(next===adminHash||users.has(next))return err('Access code already used. Choose a different code.',409);
+    const [old,u]=entry;users.set(old,{id:randomUUID(),name:'Retired credential',role:'retired',revoked:true,expires:null});u.picSessions={};users.set(next,u);
+    return reply({id:u.id,token:chosen,expires:u.expires,...(picInvitationOrigin?{picOrigin:picInvitationOrigin}:{})});
+   }
    if(route==='renew-pic'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     const u=[...users.values()].find(x=>x.id===b.id);if(!u||u.role!=='pic'||u.revoked)return err('PIC is unavailable; issue new access if revoked',409);
@@ -63,17 +91,24 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    }
    if(route==='revoke'&&method==='POST'){
     const u=[...users.values()].find(x=>x.id===b.id);if(!u||!(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)))return err('Not authorized',403);
-    u.revoked=true;if(u.role==='pic')for(const x of users.values())if(x.issuer===u.id)x.revoked=true;return reply({ok:true});
+    u.revoked=true;u.picSessions={};if(u.role==='pic')for(const x of users.values())if(x.issuer===u.id)x.revoked=true;return reply({ok:true});
    }
    if(route==='create'&&method==='POST'){
     if(a.role==='staff')return err('PIC or administrator required',403);
-    const label=clean(b.label,60);if(!label)return err('Event name required');
+    const label=clean(b.label,60);if(!label)return err('Event name required');let owner=a.id;if(Object.hasOwn(b,'ownerId')&&b.ownerId!==a.id){if(a.role!=='admin')return err('Master administrator only',403);if(b.ownerId!=='master'&&!picById(b.ownerId))return err('Choose an active PIC',400);owner=b.ownerId;}
     const op=clean(b.op);const key=a.id+':create:'+op;if(op&&operations.has(key))return reply(operations.get(key));if(op&&operations.size>=10000)return err('Pilot operation limit reached; contact administrator',507);
     const s=fresh();let result;if(b.emptyEvent===true&&Array.isArray(b.people)&&b.people.length===0){s.label=label;s.note=clean(b.note,200);result={ok:true,count:0};}else result=mutate(s,'upload',{...b,label,merge:false},a.name,'admin',maxParticipants);if(result.error)return err(result.error,result.status);
-    const eid=randomUUID();record(s,a,'create','Created screening event');events.set(eid,{id:eid,owner:a.id,state:s});const out={...result,event:eid,version:s.v};if(op)operations.set(key,out);return reply(out);
+    const eid=randomUUID();record(s,a,'create','Created screening event');events.set(eid,{id:eid,owner,state:s});const out={...result,event:eid,version:s.v};if(op)operations.set(key,out);return reply(out);
    }
    if(!allowed)return err('Choose an assigned event',403);
    const s=event.state;
+   if(route==='delete-event'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    if(!s.archived||b.expectedVersion!==s.v||b.confirm!==s.label||b.exportAcknowledged!==true)return err('Archive, export and confirm the current event name before deleting.',409);
+    // Tombstone prevents event resurrection by delayed scans. Remove participant data but retain ID and deletion audit metadata.
+    for(const u of users.values())if(u.event===id)u.revoked=true;
+    event.state={...fresh(),label:'Deleted event',archived:true,deleted:true,deletedAt:clock(),audit:[{t:clock(),actor:a.id,action:'delete-event'}]};return reply({ok:true});
+   }
    if(route==='transfer-owner'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     if(!s.archived||b.expectedVersion!==s.v)return err('Archive the event and refresh before transferring ownership.',409);

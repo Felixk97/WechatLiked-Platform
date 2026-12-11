@@ -1,16 +1,16 @@
 {
-  "version": 152,
-  "scope": "Local JavaScript tests, synthetic in-memory persistence and source syntax only",
+  "version": 153,
+  "scope": "Local Node.js tests, synthetic in-memory persistent store and simulated worker lifecycle. No real screening data.",
   "productionApproved": false,
   "checks": {
     "javascript": {
       "status": "PASS",
-      "passed": 1148,
+      "passed": 1154,
       "failed": 0
     },
     "syntax": {
       "status": "PASS",
-      "files": 3
+      "files": 16
     },
     "staffEndpoint": {
       "status": "PASS",
@@ -40,8 +40,12 @@
     "verifiedLaunch": {
       "status": "PASS",
       "tests": 7,
-      "environment": "simulated service-worker registration and release handshake",
-      "chromiumLifecycle": "BLOCKED by browser policy; physical device verification pending"
+      "environment": "simulated worker lifecycle"
+    },
+    "picSession": {
+      "status": "PASS",
+      "tests": 6,
+      "environment": "simulated public endpoint and persistent snapshots"
     }
   }
 }

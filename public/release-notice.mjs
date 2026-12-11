@@ -1,4 +1,4 @@
-export const RELEASE=152;
+export const RELEASE=153;
 export function watchRelease({root=document,worker=navigator.serviceWorker,onlineCheck=false,fetcher=fetch,network=navigator,events=globalThis,clock=Date.now,timeoutMs=10000}={}){
  let shown=false,lastSuccess=null,lastAttempt=null,pending=false;
  const notify=()=>{if(shown)return;const target=root.querySelector('main, header, body');if(!target)return;shown=true;const el=root.createElement('p');el.id='lc-release-notice';el.setAttribute('role','status');el.textContent='LifeCare software update available. Finish and save your work, then close all LifeCare tabs and reopen the platform. Offline tools may need preparation again.';target.prepend(el);};

@@ -12,7 +12,7 @@ export function createSupabaseStore({url,key,fetcher=fetch,mode="snapshot",event
  async function rpc(name,body){const r=await fetcher(new URL('/rest/v1/rpc/'+name,base),{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('Database RPC failed');return r.json();}
  return {adminAttempt:ip=>rpc('lifecare_admin_attempt_v54',{client_hash:createHash('sha256').update(ip).digest('hex')}),...(mode==='relational'&&eventTransactions?{readEvent:(target,code)=>rpc('lifecare_tally_event_read_v52',{target,credential_hash:createHash('sha256').update(code).digest('hex')}),commitEvent:(target,expected,expected_event,next_event)=>rpc('lifecare_tally_event_commit_v52',{target,expected,expected_event,next_event})}:{}),read:()=>rpc('lifecare_tally_read_'+version,{}),commit:(version,state)=>rpc('lifecare_tally_commit_'+(mode==='relational'?'v51':'v46'),{expected:version,next_state:state}),rateLimit:code=>rpc('lifecare_tally_rate_v48',{credential_hash:createHash('sha256').update(code).digest('hex')})};
 }
-export function createPersistentHandler({store,adminCode,clock=Date.now,requireRateLimit=false,maxParticipants=5000,staffOnly=false,publicStaffOrigin=null}){
+export function createPersistentHandler({store,adminCode,clock=Date.now,requireRateLimit=false,maxParticipants=5000,staffOnly=false,publicPicEnabled=false,picInvitationOrigin=null,publicStaffOrigin=null}){
  // One request is authenticated and evaluated against each fresh snapshot. No result
  // (including issued credentials) is returned until the corresponding CAS succeeds.
  return async req=>{
@@ -28,7 +28,7 @@ export function createPersistentHandler({store,adminCode,clock=Date.now,requireR
    for(let i=0;i<8&&Date.now()-started<7500;i++){
     const snap=scoped?await store.readEvent(target,req.headers.get('x-code')):await store.read();if(scoped&&!snap)return reply({error:'Choose an assigned event'},403);if(!snap?.version||!snap.state||!['users','events','operations'].every(k=>Array.isArray(snap.state[k])))throw Error('Invalid database snapshot');
     const state=structuredClone(snap.state),before=JSON.stringify(state);
-    const handle=createAccessHandler({adminCode,clock,state,maxParticipants,staffOnly,publicStaffOrigin});
+    const handle=createAccessHandler({adminCode,clock,state,maxParticipants,staffOnly,publicPicEnabled,picInvitationOrigin,publicStaffOrigin});
     const response=await handle(new Request(req.url,{method:req.method,headers:req.headers,...(body===undefined?{}:{body})}));
     if(!response.ok||JSON.stringify(state)===before)return response;
     if(Buffer.byteLength(JSON.stringify(state))>7500000)return reply({error:'Pilot storage limit reached; contact administrator. No change saved.'},507);
