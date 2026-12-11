@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {runInNewContext} from 'node:vm';
+const read=p=>readFileSync(new URL('../staff-site/public/'+p,import.meta.url),'utf8');
+for(const fragment of ['', '#join=fictional%21'])test('staff homepage opens verified launcher automatically '+(fragment?'with invitation':'without invitation'),()=>{const paths=[],fallback={href:''};runInNewContext(read('open-sample-tally.mjs'),{location:{hash:fragment,replace:p=>paths.push(p)},document:{getElementById:id=>{assert.equal(id,'continue');return fallback}}});assert.deepEqual(paths,['/tally-update.html'+fragment]);assert.equal(fallback.href,paths[0]);});
+test('homepage includes automatic entry module and retains manual recovery link',()=>{const html=read('index.html');assert.match(html,/src="\/open-sample-tally\.mjs"/);assert.match(html,/href="\/tally-update\.html" id="continue"/);});
