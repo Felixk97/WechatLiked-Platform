@@ -24,3 +24,15 @@
   for = "/release.json"
   [headers.values]
     Cache-Control = "no-store"
+
+# Network-only entry outside the scoped tally service worker; identical authenticated app.
+[[redirects]]
+  from = "/tally-live.html"
+  to = "/sample-tally/index.html"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/tally-live.html"
+  [headers.values]
+    Cache-Control = "no-store"

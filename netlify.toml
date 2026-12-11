@@ -142,3 +142,20 @@
   for = "/tally-update*"
   [headers.values]
     Cache-Control = "no-store"
+
+# Network-only entry outside the scoped tally service worker; identical authenticated app.
+[[redirects]]
+  from = "/tally-live.html"
+  to = "/sample-tally/index.html"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/tally-live.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: 'self'; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+    Cache-Control = "no-store"
