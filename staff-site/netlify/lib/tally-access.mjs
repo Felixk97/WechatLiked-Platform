@@ -49,7 +49,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     a.vaultSecret ||= randomBytes(32).toString('base64url');
     const token=randomBytes(32).toString('base64url'),remember=body.remember===true,now=clock(),expires=Math.min(now+(remember?PIC_SESSION_MAX:8*3600000),a.expires??Infinity);
     a.picSessions=Object.fromEntries(Object.entries(a.picSessions||{}).filter(([,x])=>x>clock()).slice(-9));a.picSessions[hash(token)]=expires;
-    const r=reply({ok:true,expires,sessionBinding:hash(token)});r.headers.set('Set-Cookie',picCookie(token,remember?Math.floor((expires-now)/1000):null));return r;
+    const r=reply({ok:true,expires,sessionBinding:hash(token),...(body.bootstrap===true?{role:a.role,name:a.name,event:a.event||null,vaultSecret:a.vaultSecret,batches:[...events].filter(([,e])=>can(a,e)).map(([k,e])=>eventView(k,e,a))}:{})});r.headers.set('Set-Cookie',picCookie(token,remember?Math.floor((expires-now)/1000):null));return r;
    }
    if(staffOnly&&publicPicEnabled&&req.headers.get('x-lc-pic-session')==='1'){
     a=null;for(const u of users.values()){if(u.role==='pic'&&valid(u)&&Object.hasOwn(u.picSessions||{},digest)&&u.picSessions[digest]>clock()){a=u;picSession={expires:u.picSessions[digest]};break;}}
