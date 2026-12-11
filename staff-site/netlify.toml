@@ -14,3 +14,8 @@
     X-Robots-Tag = "noindex, nofollow"
     Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
     Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/tally-update*"
+  [headers.values]
+    Cache-Control = "no-store"

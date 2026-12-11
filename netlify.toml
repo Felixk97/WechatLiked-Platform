@@ -137,3 +137,8 @@
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
     X-DNS-Prefetch-Control = "off"
     X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/tally-update*"
+  [headers.values]
+    Cache-Control = "no-store"

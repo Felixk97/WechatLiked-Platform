@@ -50,7 +50,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     // Legacy clients may still request a generated 30-day code. Custom PIC codes never expire.
     if(!Object.hasOwn(b,'accessCode'))return reply(issue({name,role:'pic',expires:clock()+30*86400000}));
     const chosen=b.accessCode;
-    if(!isValidAdminCode(chosen)||chosen.length<16||!/[a-z]/.test(chosen)||!/[A-Z]/.test(chosen)||!/[0-9]/.test(chosen)||! /[^A-Za-z0-9 ]/.test(chosen))return err('Use at least 16 characters with uppercase, lowercase, number and symbol; no leading or trailing spaces.');
+    if(!isValidAdminCode(chosen)||chosen.length<5)return err('Use at least 5 characters; no leading or trailing spaces.');
     const chosenHash=hash(chosen);if(chosenHash===adminHash||users.has(chosenHash))return err('Access code already used. Choose a different code.',409);
     return reply(issue({name,role:'pic',expires:null},chosen));
    }

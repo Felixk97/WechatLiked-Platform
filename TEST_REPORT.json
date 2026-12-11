@@ -1,16 +1,16 @@
 {
-  "version": 150,
+  "version": 151,
   "scope": "Local JavaScript tests, synthetic in-memory persistence and source syntax only",
   "productionApproved": false,
   "checks": {
     "javascript": {
       "status": "PASS",
-      "passed": 1134,
+      "passed": 1141,
       "failed": 0
     },
     "syntax": {
       "status": "PASS",
-      "files": 5
+      "files": 12
     },
     "staffEndpoint": {
       "status": "PASS",
@@ -30,6 +30,12 @@
       "status": "PASS",
       "tests": 4,
       "environment": "synthetic in-memory and simulated persistent store, UI VM"
+    },
+    "updateAndShortCodes": {
+      "status": "PASS",
+      "tests": 7,
+      "environment": "simulated worker events and synthetic access handler",
+      "physicalBrowser": "NOT RUN"
     }
   }
 }
