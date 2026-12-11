@@ -601,7 +601,7 @@ if('serviceWorker' in navigator&&window.top===window.self){
  const safeUpdate=()=>!role&&!code&&!signingIn&&!busy&&!scanBusy&&!queueJob&&!scanner&&!regCamera&&!regSaving&&!uploadBusy&&!creatingEvent&&!exportBusy&&!issuingAccess&&!queue.length&&!blocked.length&&!pr.length&&!noteDirty&&!photoState&&!ocrStorageBusy&&!accountToken&&!accountCode&&!$('#code').value&&!location.hash&&!document.hidden;
  watchTallyUpdate({safe: safeUpdate,save:()=>saveJob});
 }
-const loadedVersion=document.createElement('small');loadedVersion.textContent='Sample Tally V154';loadedVersion.style.cssText='display:block;text-align:right;padding:4px 12px;opacity:.7';document.querySelector('header').after(loadedVersion);
+const loadedVersion=document.createElement('small');loadedVersion.textContent='Sample Tally V155';loadedVersion.style.cssText='display:block;text-align:right;padding:4px 12px;opacity:.7';document.querySelector('header').after(loadedVersion);
 if(window.top!==window.self)$('#openDirect').hidden=false;
 if(!staffSite)fetch('/api/apps',{cache:'no-store',credentials:'same-origin'}).then(r=>r.json()).then(d=>{$('#test-notice').hidden=!d.syntheticTally}).catch(()=>{});
 // Do not expose the optional email form when link-only access is configured.
