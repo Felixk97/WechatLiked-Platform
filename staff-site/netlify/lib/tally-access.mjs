@@ -22,6 +22,14 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
  const eventView=(id,e,a)=>({...publicEvent(id,e.state),...(a.role!=='staff'?{ownerId:e.owner,ownerName:ownerName(e.owner)}:{})});
  const picCookie=(token,age)=>'__Host-lc_pic='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict'+(age===null?'':'; Max-Age='+age);
  const issue=(data,custom)=>{let token=custom||randomBytes(32).toString('base64url');while(!custom&&(users.has(hash(token))||hash(token)===adminHash))token=randomBytes(32).toString('base64url');const u={...data,id:randomUUID()};users.set(hash(token),u);return {token,id:u.id,expires:u.expires}};
+ // Separate reusable PIC codes from invitation credentials and legacy raw hashes.
+ const picKey=code=>hash('lc-pic-code-v154:'+code);
+ const inviteKey=token=>hash('lc-pic-invite-v154:'+token);
+ const blockedPicCode=code=>{const raw=users.get(hash(code)),next=users.get(picKey(code));return hash(code)===adminHash||!!(raw&&(!raw.revoked||!['pic','retired'].includes(raw.role)))||!!(next&&!next.revoked);};
+ const retired=()=>({id:randomUUID(),name:'Retired credential',role:'retired',revoked:true,expires:null});
+ const keepRevoked=u=>{let k;do{k=hash('lc-retired:'+randomUUID());}while(users.has(k));users.set(k,u);};
+ const putPic=(code,u)=>{const raw=hash(code),key=picKey(code),prior=users.get(key);if(prior)keepRevoked(prior);if(!users.has(raw))users.set(raw,retired());users.set(key,u);};
+ const newPicLink=u=>{const token=randomBytes(32).toString('base64url');u.picInviteHash=inviteKey(token);u.picOrigin=picInvitationOrigin;return {id:u.id,token,expires:u.expires,picOrigin:picInvitationOrigin,invitationVersion:2};};
  const record=(s,a,route,detail='')=>{s.audit.push({t:clock(),action:route,d:a.name,actor:a.id,detail});s.audit=s.audit.slice(-3000)};
  const handle=async req=>{
   try{
@@ -34,8 +42,10 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    const code=req.headers.get('x-code')||'';if(code.length>256)return err('Invalid access code',401);
    const digest=hash(code);let a=adminHash&&timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(adminHash,'hex'))?master:users.get(digest),picSession=null;
    if(staffOnly&&publicPicEnabled&&route==='pic-login'&&method==='POST'){
-    if(!valid(a)||a.role!=='pic')return err('Invalid PIC access',401);
     let body;try{body=await readJson(req,2000)}catch{return err('Invalid login',400)}
+    if(body.invitation===true){a=/^[A-Za-z0-9_-]{43}$/.test(code)?[...users.values()].find(u=>u.role==='pic'&&valid(u)&&u.picInviteHash===inviteKey(code)&&u.picOrigin===url.origin):null;}
+    else{const named=users.get(picKey(code));if(named)a=named;}
+    if(!valid(a)||a.role!=='pic'||(a.picOrigin&&a.picOrigin!==url.origin))return err('Invalid PIC access',401);
     a.vaultSecret ||= randomBytes(32).toString('base64url');
     const token=randomBytes(32).toString('base64url'),remember=body.remember===true,now=clock(),expires=Math.min(now+(remember?PIC_SESSION_MAX:8*3600000),a.expires??Infinity);
     a.picSessions=Object.fromEntries(Object.entries(a.picSessions||{}).filter(([,x])=>x>clock()).slice(-9));a.picSessions[hash(token)]=expires;
@@ -71,17 +81,32 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     if(!Object.hasOwn(b,'accessCode'))return reply(issue({name,role:'pic',expires:clock()+30*86400000}));
     const chosen=b.accessCode;
     if(!isValidAdminCode(chosen)||chosen.length<5)return err('Use at least 5 characters; no leading or trailing spaces.');
-    const chosenHash=hash(chosen);if(chosenHash===adminHash||users.has(chosenHash))return err('Access code already used. Choose a different code.',409);
+    if(b.publicInvitation===true){
+     if(!picInvitationOrigin)return err('Public PIC invitations are not configured. Check scanner origin and access flags.',503);
+     if(blockedPicCode(chosen))return err('Access code belongs to an active account. Choose another code.',409);
+     const u={id:randomUUID(),name,role:'pic',expires:null};putPic(chosen,u);return reply(newPicLink(u));
+    }
+    const chosenHash=hash(chosen);if(chosenHash===adminHash||users.has(chosenHash)||users.has(picKey(chosen)))return err('Access code already used. Choose a different code.',409);
     return reply({...issue({name,role:'pic',expires:null},chosen),...(picInvitationOrigin?{picOrigin:picInvitationOrigin}:{})});
    }
    if(route==='access-list'&&method==='GET'&&a.role==='staff')return err('Not authorized',403);
    if(route==='access-list'&&method==='GET')return reply({accounts:[...users.values()].filter(u=>!u.revoked&&(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id))).map(({id,name,role,event,expires,revoked})=>({id,name,role,event,expires,revoked:!!revoked}))});
+   if(route==='issue-pic-link'&&method==='POST'){
+    if(a.role!=='admin')return err('Master administrator only',403);
+    if(!picInvitationOrigin)return err('Public PIC invitations are not configured. Check scanner origin and access flags.',503);
+    const u=picById(b.id);if(!u)return err('PIC not available',409);return reply(newPicLink(u));
+   }
    if(route==='reset-pic'&&method==='POST'){
     if(a.role!=='admin')return err('Master administrator only',403);
     const entry=[...users.entries()].find(([,u])=>u.id===b.id&&u.role==='pic'&&!u.revoked);if(!entry)return err('PIC not available',409);
     const chosen=b.accessCode;if(!isValidAdminCode(chosen)||chosen.length<5)return err('Use at least 5 characters; no leading or trailing spaces.');const next=hash(chosen);
-    if(next===adminHash||users.has(next))return err('Access code already used. Choose a different code.',409);
-    const [old,u]=entry;users.set(old,{id:randomUUID(),name:'Retired credential',role:'retired',revoked:true,expires:null});u.picSessions={};users.set(next,u);
+    if(b.publicInvitation===true){
+     if(!picInvitationOrigin)return err('Public PIC invitations are not configured. Check scanner origin and access flags.',503);
+     if(blockedPicCode(chosen))return err('Access code belongs to an active account. Choose another code.',409);
+     const [old,u]=entry;users.set(old,retired());u.picSessions={};delete u.picInviteHash;putPic(chosen,u);return reply(newPicLink(u));
+    }
+    if(next===adminHash||users.has(next)||users.has(picKey(chosen)))return err('Access code already used. Choose a different code.',409);
+    const [old,u]=entry;users.set(old,{id:randomUUID(),name:'Retired credential',role:'retired',revoked:true,expires:null});u.picSessions={};delete u.picInviteHash;users.set(next,u);
     return reply({id:u.id,token:chosen,expires:u.expires,...(picInvitationOrigin?{picOrigin:picInvitationOrigin}:{})});
    }
    if(route==='renew-pic'&&method==='POST'){
@@ -91,7 +116,7 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
    }
    if(route==='revoke'&&method==='POST'){
     const u=[...users.values()].find(x=>x.id===b.id);if(!u||!(a.role==='admin'||(a.role==='pic'&&u.issuer===a.id)))return err('Not authorized',403);
-    u.revoked=true;u.picSessions={};if(u.role==='pic')for(const x of users.values())if(x.issuer===u.id)x.revoked=true;return reply({ok:true});
+    u.revoked=true;u.picSessions={};delete u.picInviteHash;if(u.role==='pic')for(const x of users.values())if(x.issuer===u.id)x.revoked=true;return reply({ok:true});
    }
    if(route==='create'&&method==='POST'){
     if(a.role==='staff')return err('PIC or administrator required',403);
@@ -127,7 +152,8 @@ export function createAccessHandler({adminCode,clock=Date.now,maxParticipants=50
     if(Object.hasOwn(b,'days')){if(!Number.isInteger(b.days)||b.days<1||b.days>30||Object.hasOwn(b,'hours'))return err('Choose 1 to 30 whole days');duration=b.days*86400000;}
     else{const hours=Math.max(1,Math.min(24,Number(b.hours)||12));duration=hours*3600000;}
     const expires=Math.min(clock()+duration,a.expires??Infinity);
-    const result=issue({name,role:'staff',event:id,issuer:a.id,expires,...(publicStaffOrigin?{staffOrigin:publicStaffOrigin}:{})});record(s,a,'invite',name);return reply(result);
+    if(b.publicInvitation===true&&!publicStaffOrigin)return err('Public staff invitations are not configured. Check scanner origin and access flags.',503);
+    const result=issue({name,role:'staff',event:id,issuer:a.id,expires,...(publicStaffOrigin?{staffOrigin:publicStaffOrigin}:{})});record(s,a,'invite',name);return reply({...result,...(publicStaffOrigin?{staffOrigin:publicStaffOrigin}:{})});
    }
    if(method==='GET'){
     if(route==='barcode-history'||route==='event-report'){

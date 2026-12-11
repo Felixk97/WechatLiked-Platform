@@ -1,21 +1,19 @@
 {
-  "version": 153,
-  "scope": "Local Node.js tests, synthetic in-memory persistent store and simulated worker lifecycle. No real screening data.",
+  "version": 154,
+  "scope": "Targeted local synthetic regression testing only",
   "productionApproved": false,
   "checks": {
-    "javascript": {
+    "targetedJavaScript": {
       "status": "PASS",
-      "passed": 1154,
+      "passed": 39,
       "failed": 0
     },
-    "syntax": {
+    "newPicInvitationTests": {
       "status": "PASS",
-      "files": 16
+      "tests": 5
     },
-    "staffEndpoint": {
-      "status": "PASS",
-      "tests": 7,
-      "environment": "in-memory synthetic database and workspace"
+    "fullRegression": {
+      "status": "NOT RUN"
     },
     "netlifyBuild": {
       "status": "NOT RUN"
@@ -23,29 +21,11 @@
     "liveSupabase": {
       "status": "NOT RUN"
     },
-    "physicalWhatsAppCamera": {
+    "mobileWhatsApp": {
       "status": "NOT RUN"
     },
-    "picAccess": {
-      "status": "PASS",
-      "tests": 4,
-      "environment": "synthetic in-memory and simulated persistent store, UI VM"
-    },
-    "updateAndShortCodes": {
-      "status": "PASS",
-      "tests": 7,
-      "environment": "simulated worker events and synthetic access handler",
-      "physicalBrowser": "NOT RUN"
-    },
-    "verifiedLaunch": {
-      "status": "PASS",
-      "tests": 7,
-      "environment": "simulated worker lifecycle"
-    },
-    "picSession": {
-      "status": "PASS",
-      "tests": 6,
-      "environment": "simulated public endpoint and persistent snapshots"
+    "visualBrowser": {
+      "status": "NOT RUN"
     }
   }
 }

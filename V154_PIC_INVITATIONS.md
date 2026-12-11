@@ -1,0 +1,7 @@
+# V154 — PIC invitations, revoked-code reuse and clinical interface
+
+Synthetic test environment only. New PIC invitations use an independent random credential stored as a hash, bind to the configured public scanner origin, and use the #pic fragment. Staff invitations continue using #join. Old-format PIC links must be replaced with New link from the master access list. The master site refuses missing public origins rather than creating an incorrect private-site link.
+
+Revoked PIC codes may be reused by the new public PIC flow. Active codes and the current master code cannot be duplicated. A new account receives its own identifier; previous events do not transfer. Reset/revocation invalidates the associated sessions and new-format links. A person who knows a reused code can still manually authenticate, so unique fresh codes remain recommended. Earlier deployed versions cannot sign in new namespaced accounts; do not mix new and old clients for testing. Existing old-format active PICs can still use manual login. No database migration.
+
+Show/Hide PIC code while typing, hide login controls after sign-in, and apply a soft slate/teal clinical theme to both interfaces. Local targeted tests: 39 passed (34 existing or adjusted assertions and five new regression tests); complete build, live database, mobile WhatsApp and visual browser tests pending. Public PIC preview remains synthetic-data only. Existing original deployment branches are not changed.
